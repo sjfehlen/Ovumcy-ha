@@ -277,8 +277,10 @@ class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
 
-class HearthCycleOptionsFlow(config_entries.OptionsFlow):
-    """Who can see this account in the HearthCycle panel."""
+class HearthCycleOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Who can see the account. Saving reloads the entry, which re-registers
+    the panel (admin-only until some account is shared) and pushes a new
+    snapshot to open panels."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

@@ -95,7 +95,9 @@ A sidebar panel in the style of Home Assistant's own pages:
   cycle factors and notes, showing only the fields you track in HearthCycle. Every change has an
   Undo.
 - **Insights** — average cycle and period length, range, cycles tracked, and HearthCycle's last 12
-  cycles as bars (uncertain starts marked with ?).
+  cycles as bars (uncertain starts marked with ?). A cog marks a cycle that HearthCycle starts from
+  its *last period start* setting rather than a logged period; tap it (or the day in the calendar)
+  to remove that start.
 
 The snapshot the panel receives holds period days, forecasts, cycles and settings. A day's other
 fields (mood, symptoms, notes…) are read from HearthCycle only when someone opens that day.

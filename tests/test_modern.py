@@ -45,12 +45,14 @@ def test_apply_changes_is_idempotent_and_handles_deletes():
 
 def test_server_cycles_newest_first():
     raw = [
-        {"start": "2026-11-15", "cycle_length": 28, "period_length": 3, "completed": True},
+        {"start": "2026-11-15", "cycle_length": 28, "period_length": 3, "completed": True,
+         "from_stored_start": True},
         {"start": "2026-12-13", "cycle_length": None, "days_so_far": 2, "period_length": 2, "completed": False},
     ]
     result = server_cycles(raw)
     assert result[0]["start"] == "2026-12-13" and result[0]["current"]
     assert result[1]["length"] == 28 and not result[1]["current"]
+    assert result[1]["stored_start"] and not result[0]["stored_start"]
 
 
 async def test_feed_polls_cheaply_and_rereads_on_change(hass, entry, modern):

@@ -93,6 +93,9 @@ def server_cycles(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "current": not item.get("completed", False),
                 "days_so_far": item.get("days_so_far"),
                 "uncertain": bool(item.get("uncertain")),
+                # The start comes from Settings → last period start (or
+                # onboarding), not from a logged day.
+                "stored_start": bool(item.get("from_stored_start")),
             }
         )
     result.sort(key=lambda c: c["start"], reverse=True)

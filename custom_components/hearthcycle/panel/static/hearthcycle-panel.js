@@ -261,6 +261,33 @@ class HearthCyclePanel extends LitElement {
     return (this._data?.predicted || []).includes(iso);
   }
 
+  // A cycle HearthCycle starts from Settings → last period start, not a logged day
+  _storedStart(iso) {
+    return (this._data?.cycles || []).some((c) => c.start === iso && c.stored_start);
+  }
+
+  _confirmRemoveStoredStart(iso) {
+    this._dialog = {
+      type: "confirm",
+      title: "Remove this cycle start?",
+      text: `HearthCycle counts ${this._fmt(iso, { month: "long", day: "numeric" })} as a cycle start because it is the "last period start" in its settings, although no period is logged that day. Removing it joins this cycle with the one before. The day's other entries stay.`,
+      action: "Remove start",
+      run: () => this._removeStoredStart(iso),
+    };
+  }
+
+  async _removeStoredStart(iso) {
+    this._busy = true;
+    try {
+      await this._send("unmark_cycle_start", { date: iso });
+      this._showToast(`${this._fmt(iso)} is no longer a cycle start`);
+    } catch (err) {
+      this._showToast(this._errorText(err));
+    } finally {
+      this._busy = false;
+    }
+  }
+
   get _canWrite() {
     return this._data?.can_write !== false;
   }
@@ -931,7 +958,7 @@ class HearthCyclePanel extends LitElement {
         @click=${() => this._openDay(iso)}
       >
         <span class="num">${d.getDate()}</span>
-        ${entry?.start ? html`<i class="start" title="Cycle start"></i>` : nothing}
+        ${entry?.start || this._storedStart(iso) ? html`<i class="start" title="Cycle start"></i>` : nothing}
         ${this._isOvulation(iso) ? html`<ha-icon class="ovu" icon="mdi:egg-outline"></ha-icon>` : nothing}
       </button>`);
     }
@@ -970,7 +997,9 @@ class HearthCyclePanel extends LitElement {
     const entry = this._days[iso] || { period: false, flow: null, start: false };
     const disabled = this._busy || !this._canWrite;
     const facts = [];
+    const stored = !entry.start && this._storedStart(iso);
     if (entry.start) facts.push(["mdi:flag-outline", entry.uncertain ? "Cycle start (uncertain)" : "Cycle start"]);
+    if (stored) facts.push(["mdi:cog-outline", "Cycle start from HearthCycle's settings (no period logged)"]);
     if (!entry.period && this._isPredicted(iso)) facts.push(["mdi:water-outline", "Predicted period"]);
     if (this._inFertileWindow(iso)) facts.push(["mdi:leaf", "Estimated fertile window"]);
     if (this._isOvulation(iso))
@@ -1012,7 +1041,11 @@ class HearthCyclePanel extends LitElement {
         ${this._renderDayDetails()}
       </div>
       <div class="dialog-foot">
-        ${entry.start
+        ${stored && this._canWrite
+          ? html`<button class="btn" ?disabled=${disabled} @click=${() => this._confirmRemoveStoredStart(iso)}>
+              <ha-icon icon="mdi:flag-remove-outline"></ha-icon><span>Remove cycle start</span>
+            </button>`
+          : entry.start
           ? html`<span class="muted small-text">This day starts a cycle.</span>`
           : html`<button
               class="btn"
@@ -1233,6 +1266,16 @@ class HearthCyclePanel extends LitElement {
                 return html`<div class="cycle-row">
                   <div class="cycle-date" title=${c.uncertain ? "Start marked as uncertain" : ""}>
                     ${this._fmt(c.start, { month: "short", day: "numeric", year: "2-digit" })}${c.uncertain ? " ?" : ""}
+                    ${c.stored_start
+                      ? html`<button
+                          class="link-btn"
+                          title="Started by HearthCycle's last-period-start setting, not a logged day"
+                          ?disabled=${!this._canWrite || this._busy}
+                          @click=${() => this._confirmRemoveStoredStart(c.start)}
+                        >
+                          <ha-icon icon="mdi:cog-outline"></ha-icon>
+                        </button>`
+                      : nothing}
                   </div>
                   <div class="cycle-bar ${c.current ? "current" : ""}" style="width:${pct}%">
                     <i class="per" style="width:${per}%"></i>
@@ -1893,13 +1936,14 @@ class HearthCyclePanel extends LitElement {
       }
       .cycle-row {
         display: grid;
-        grid-template-columns: 84px 1fr 56px;
+        grid-template-columns: 104px 1fr 56px;
         align-items: center;
         gap: 10px;
         font-size: 14px;
       }
       .cycle-date {
         color: var(--ov-muted);
+        white-space: nowrap;
         font-variant-numeric: tabular-nums;
       }
       .cycle-row > .cycle-bar {
@@ -2004,6 +2048,19 @@ class HearthCyclePanel extends LitElement {
       }
       .facts-list ha-icon {
         color: var(--ov-muted);
+      }
+      .link-btn {
+        all: unset;
+        cursor: pointer;
+        color: var(--ov-muted);
+        vertical-align: middle;
+        margin-left: 2px;
+      }
+      .link-btn ha-icon {
+        --mdc-icon-size: 16px;
+      }
+      .link-btn[disabled] {
+        cursor: default;
       }
       .detail-gap {
         margin-top: 20px;

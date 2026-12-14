@@ -2,5 +2,5 @@
   "name": "HearthCycle",
   "content_in_root": false,
   "iot_class": "local_polling",
-  "homeassistant": "2025.1.0"
+  "homeassistant": "2025.8.0"
 }

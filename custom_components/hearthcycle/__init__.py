@@ -63,7 +63,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(
         coordinator.async_add_listener(lambda: async_dispatcher_send(hass, SIGNAL_UPDATED))
     )
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     async_dispatcher_send(hass, SIGNAL_UPDATED)
     return True
 
@@ -139,11 +138,6 @@ def _panel_admin_only(hass: HomeAssistant) -> bool:
     accounts a user sees inside it is decided per account (websocket_api).
     """
     return not any(people(e) for e in hass.config_entries.async_entries(DOMAIN))
-
-
-async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await async_register_panel(hass, _panel_admin_only(hass))
-    async_dispatcher_send(hass, SIGNAL_UPDATED)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
