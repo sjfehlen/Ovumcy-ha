@@ -636,7 +636,7 @@ class OvumcyPanel extends LitElement {
       const entry = this._days[iso];
       const outside = d.getMonth() !== month.getMonth();
       const future = iso > today;
-      const classes = ["day"];
+      const classes = ["cal-day"];
       if (outside) classes.push("outside");
       if (iso === today) classes.push("today");
       if (entry?.period) classes.push("period", `f-${entry.flow || "medium"}`);
@@ -808,7 +808,7 @@ class OvumcyPanel extends LitElement {
     if (!d) return nothing;
     const body = d.type === "day" ? this._renderDayDialog() : this._renderConfirm();
     return html`<div class="scrim" @click=${(e) => e.target === e.currentTarget && this._closeDialog()}>
-      <div class="dialog ${d.type}" role="dialog" aria-modal="true">${body}</div>
+      <div class="dialog dialog-${d.type}" role="dialog" aria-modal="true">${body}</div>
     </div>`;
   }
 
@@ -846,7 +846,7 @@ class OvumcyPanel extends LitElement {
         min-height: 100vh;
         background: var(--primary-background-color);
         color: var(--primary-text-color);
-        font-family: var(--paper-font-body1_-_font-family, var(--ha-font-family-body, Roboto, sans-serif));
+        font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif));
         --ov-radius: var(--ha-card-border-radius, 12px);
         --ov-period: #d81b60;
         --ov-fertile: #26a69a;
@@ -1285,7 +1285,7 @@ class OvumcyPanel extends LitElement {
         color: var(--ov-muted);
         padding: 4px 0;
       }
-      .day {
+      .cal-day {
         all: unset;
         position: relative;
         cursor: pointer;
@@ -1300,52 +1300,52 @@ class OvumcyPanel extends LitElement {
         width: 100%;
         max-width: 56px;
       }
-      .day:hover {
+      .cal-day:hover {
         background: rgba(127, 127, 127, 0.1);
       }
-      .day:focus-visible {
+      .cal-day:focus-visible {
         outline: 2px solid var(--primary-color);
       }
-      .day[disabled] {
+      .cal-day[disabled] {
         cursor: default;
         opacity: 0.55;
       }
-      .day.outside .num {
+      .cal-day.outside .num {
         opacity: 0.4;
       }
-      .day.fertile {
+      .cal-day.fertile {
         background: color-mix(in srgb, var(--ov-fertile) 18%, transparent);
       }
-      .day.predicted {
+      .cal-day.predicted {
         outline: 2px dashed color-mix(in srgb, var(--ov-period) 70%, transparent);
         outline-offset: -3px;
       }
-      .day.period {
+      .cal-day.period {
         background: var(--ov-period);
         color: #fff;
       }
-      .day.period.f-spotting {
+      .cal-day.period.f-spotting {
         background: transparent;
         color: inherit;
         outline: 2px solid var(--ov-period);
         outline-offset: -3px;
       }
-      .day.period.f-light {
+      .cal-day.period.f-light {
         background: color-mix(in srgb, var(--ov-period) 45%, transparent);
         color: inherit;
       }
-      .day.period.f-medium {
+      .cal-day.period.f-medium {
         background: color-mix(in srgb, var(--ov-period) 75%, transparent);
       }
-      .day.today .num {
+      .cal-day.today .num {
         font-weight: 700;
         text-decoration: underline;
         text-underline-offset: 4px;
       }
-      .day.today:not(.period) {
+      .cal-day.today:not(.period) {
         box-shadow: inset 0 0 0 2px var(--ov-text);
       }
-      .day .start {
+      .cal-day .start {
         position: absolute;
         top: 4px;
         right: 4px;
@@ -1355,7 +1355,7 @@ class OvumcyPanel extends LitElement {
         background: var(--ov-text);
         border: 2px solid var(--ov-surface);
       }
-      .day .ovu {
+      .cal-day .ovu {
         position: absolute;
         bottom: 0;
         --mdc-icon-size: 14px;
@@ -1497,7 +1497,7 @@ class OvumcyPanel extends LitElement {
         flex-direction: column;
         box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
       }
-      .dialog.confirm {
+      .dialog.dialog-confirm {
         width: min(420px, 100%);
       }
       .narrow .scrim {
