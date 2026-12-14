@@ -42,7 +42,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STEP_USER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_NAME): str,
+        vol.Optional(CONF_NAME): str,
         vol.Required(CONF_BASE_URL): str,
         vol.Required(CONF_API_KEY): str,
         vol.Optional(CONF_IP_OVERRIDE): str,
@@ -103,15 +103,24 @@ async def _validate_key(
     hass, base_url: str, api_key: str, ip_override: str | None
 ) -> str | None:
     """Return a config-flow error key, or None when the key works."""
+    error, _ = await _check_key(hass, base_url, api_key, ip_override)
+    return error
+
+
+async def _check_key(
+    hass, base_url: str, api_key: str, ip_override: str | None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Test the key: (error key or None, the server's /api-key/current answer)."""
     if not looks_like_api_key(api_key):
-        return "invalid_key_format"
+        return "invalid_key_format", None
     # A throwaway session just for the connection test; the integration's real
     # runtime session is created in __init__.py.
     session = build_session(hass, base_url, ip_override)
+    current = None
     try:
-        await HearthCycleClient(session, base_url, api_key).async_test_connection()
+        current = await HearthCycleClient(session, base_url, api_key).async_test_connection()
     except HearthCycleAuthError:
-        return "invalid_auth"
+        return "invalid_auth", None
     except (HearthCycleApiError, aiohttp.ClientError) as err:
         # Log the real exception so a DNS failure, a TLS error and a refused
         # connection do not all look identical.
@@ -121,13 +130,13 @@ async def _validate_key(
             ip_override,
             err,
         )
-        return "cannot_connect"
+        return "cannot_connect", None
     finally:
         # build_session may have returned HA's shared session (not ours to
         # close) or a dedicated one (ip_override case) — only close what we own.
         if ip_override:
             await session.close()
-    return None
+    return None, current
 
 
 class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -159,13 +168,17 @@ class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(f"{base_url}::{fingerprint}")
             self._abort_if_unique_id_configured()
 
-            name = user_input[CONF_NAME].strip()
-            if not name:
+            error, current = await _check_key(self.hass, base_url, api_key, ip_override)
+            # An empty name takes the HearthCycle account's display name.
+            name = (user_input.get(CONF_NAME) or "").strip()
+            if not name and current:
+                name = ((current.get("account") or {}).get("display_name") or "").strip()
+            if error is not None:
+                errors["base"] = error
+            elif not name:
                 errors[CONF_NAME] = "name_required"
             elif _name_taken(self.hass, name):
                 errors[CONF_NAME] = "name_in_use"
-            elif (error := await _validate_key(self.hass, base_url, api_key, ip_override)) is not None:
-                errors["base"] = error
             else:
                 return self.async_create_entry(
                     title=entry_title(name),

@@ -5,7 +5,7 @@
         "title": "Connect to HearthCycle",
         "description": "Enter the URL of your HearthCycle instance and an API key. Create the key in HearthCycle under Settings → API key and paste it here; it is shown only once. A read-only key shows your data; a 'period' key also lets the HearthCycle panel log period days.",
         "data": {
-          "name": "Account name (e.g. Sam): names the device and entities, like sensor.hearthcycle_sam_current_cycle_day",
+          "name": "Account name (e.g. Sam; leave empty to use your HearthCycle display name): names the device and entities, like sensor.hearthcycle_sam_current_cycle_day",
           "base_url": "Base URL (e.g. https://cycle.fehlenfusion.com)",
           "api_key": "API key (starts with ovk_)",
           "ip_override": "IP override (optional) — pin the base URL's hostname to this IP if DNS can't resolve it (e.g. 10.5.1.57). HTTPS, the Host header, and cert checks still use the hostname above; only the network connection itself uses this IP."

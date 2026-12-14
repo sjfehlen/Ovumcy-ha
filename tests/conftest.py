@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.hearthcycle.api import HearthCycleApiError
 from custom_components.hearthcycle.const import CONF_API_KEY, CONF_BASE_URL, DOMAIN
 
 OVERVIEW = {
@@ -69,35 +70,113 @@ def entry(hass):
     return entry
 
 
+MISSING = HearthCycleApiError("not found", 404)
+
+SETTINGS = {
+    "cycle": {"cycle_length": 28, "period_length": 5},
+    "tracking": {
+        "show_bbt": True,
+        "show_cervical_mucus": False,
+        "show_sex_chip": True,
+        "show_cycle_factors": True,
+        "show_notes_field": True,
+        "temperature_unit": "f",
+        "show_historical_phases": False,
+    },
+    "profile": {"display_name": "Sam", "week_starts_on": "sunday", "timezone": "America/Chicago"},
+    "notifications": {"change_webhook_configured": False},
+    "pregnancy": {"active": False},
+}
+
+SYMPTOMS = [
+    {"id": 1, "name": "Cramps", "icon": "⚡", "color": "#E8474F", "archived_at": None},
+    {"id": 2, "name": "Old one", "archived_at": "2026-01-01T00:00:00Z"},
+]
+
+PREDICTIONS = {
+    "from": "2026-11-09",
+    "to": "2027-06-17",
+    "days": [
+        {"date": "2027-01-11", "period_predicted": True, "period_start_window": True},
+        {"date": "2026-12-27", "fertile": True, "fertile_peak": True, "ovulation": True},
+    ],
+    "periods": [],
+    "fertile_windows": [],
+    "ovulation_days": ["2026-12-27"],
+    "disclaimer": "Estimates only.",
+}
+
+CYCLES = [
+    {"start": "2026-11-15", "end": "2026-12-12", "cycle_length": 28, "period_length": 3,
+     "completed": True, "uncertain": False},
+    {"start": "2026-12-13", "end": None, "cycle_length": None, "days_so_far": 2,
+     "period_length": 2, "completed": False, "uncertain": False},
+]
+
+CURRENT_KEY = {
+    "account": {"display_name": "Sam", "timezone": "America/Chicago", "language": "en",
+                "onboarding_completed": True},
+    "key": {"id": 3, "name": "Home Assistant", "scope": "log", "created_at": "2026-12-14T00:00:00Z"},
+    "scopes": ["read", "period", "log"],
+    "request_timezone": "America/Chicago",
+}
+
+
 @pytest.fixture
 def client():
-    """Patch the API client methods used at runtime."""
+    """Patch the API client methods used at runtime.
+
+    By default the server is an older HearthCycle (no change feed, no
+    /api-key/current); the ``modern`` fixture switches to the current API.
+    """
     base = "custom_components.hearthcycle.api.HearthCycleClient"
-    with (
-        patch(f"{base}.async_get_stats_overview", AsyncMock(return_value=dict(OVERVIEW))) as overview,
-        patch(f"{base}.async_get_days", AsyncMock(return_value=list(DAYS))) as days,
-        patch(f"{base}.async_set_period", AsyncMock(return_value={})) as set_period,
-        patch(f"{base}.async_mark_cycle_start", AsyncMock(return_value=None)) as cycle_start,
-        patch(f"{base}.async_unmark_cycle_start", AsyncMock(return_value=None)) as unmark,
-        patch(f"{base}.async_start_pregnancy", AsyncMock(return_value=None)) as start_pregnancy,
-        patch(f"{base}.async_end_pregnancy", AsyncMock(return_value=None)) as end_pregnancy,
+    mocks = {
+        "overview": ("async_get_stats_overview", AsyncMock(return_value=dict(OVERVIEW))),
+        "days": ("async_get_days", AsyncMock(return_value=list(DAYS))),
+        "set_period": ("async_set_period", AsyncMock(return_value={})),
+        "cycle_start": ("async_mark_cycle_start", AsyncMock(return_value=None)),
+        "unmark": ("async_unmark_cycle_start", AsyncMock(return_value=None)),
+        "start_pregnancy": ("async_start_pregnancy", AsyncMock(return_value=None)),
+        "end_pregnancy": ("async_end_pregnancy", AsyncMock(return_value=None)),
         # None is what an older HearthCycle without /api-key/current answers.
-        patch(f"{base}.async_get_current_key", AsyncMock(return_value=None)) as current_key,
+        "current_key": ("async_get_current_key", AsyncMock(return_value=None)),
+        "changes": ("async_get_changes", AsyncMock(side_effect=MISSING)),
+        "cycles": ("async_get_cycles", AsyncMock(side_effect=MISSING)),
+        "settings": ("async_get_settings", AsyncMock(side_effect=MISSING)),
+        "symptoms": ("async_get_symptoms", AsyncMock(side_effect=MISSING)),
+        "pregnancy": ("async_get_pregnancy", AsyncMock(side_effect=MISSING)),
+        "predictions": ("async_get_predictions", AsyncMock(side_effect=MISSING)),
+        "day": ("async_get_day", AsyncMock(return_value={})),
+        "update_day": ("async_update_day", AsyncMock(return_value={"date": "2026-12-14"})),
+        "set_webhook": ("async_set_change_webhook", AsyncMock(return_value=None)),
+        "delete_webhook": ("async_delete_change_webhook", AsyncMock(return_value=None)),
+    }
+    patches = [patch(f"{base}.{method}", mock) for method, mock in mocks.values()]
+    for item in patches:
+        item.start()
+    try:
+        yield SimpleNamespace(**{name: mock for name, (_, mock) in mocks.items()})
+    finally:
+        for item in patches:
+            item.stop()
+
+
+@pytest.fixture
+def modern(client):
+    """A current HearthCycle: change feed, key description and the newer reads."""
+    client.current_key.return_value = CURRENT_KEY
+    client.changes.side_effect = None
+    client.changes.return_value = {"days": list(DAYS), "deleted": [], "reset": True,
+                                   "cursor": "2026-12-14T12:00:00Z"}
+    for name, value in (
+        ("cycles", CYCLES), ("settings", SETTINGS), ("symptoms", SYMPTOMS),
+        ("pregnancy", {"status": {"active": False}, "disclaimer": "x"}),
+        ("predictions", PREDICTIONS),
     ):
-        yield type(
-            "Mocks",
-            (),
-            {
-                "overview": overview,
-                "days": days,
-                "set_period": set_period,
-                "cycle_start": cycle_start,
-                "unmark": unmark,
-                "start_pregnancy": start_pregnancy,
-                "end_pregnancy": end_pregnancy,
-                "current_key": current_key,
-            },
-        )
+        mock = getattr(client, name)
+        mock.side_effect = None
+        mock.return_value = value
+    return client
 
 
 @pytest.fixture

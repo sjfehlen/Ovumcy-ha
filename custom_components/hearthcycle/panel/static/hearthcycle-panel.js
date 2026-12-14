@@ -1,7 +1,9 @@
 // HearthCycle panel for Home Assistant.
-// Data comes from the integration's websocket feed (hearthcycle/subscribe); period
-// days are logged with hearthcycle/set_period and hearthcycle/cycle_start, which need a
-// "period"-scope API key. Only period fields ever reach this panel.
+// Data comes from the integration's websocket feed (hearthcycle/subscribe): the
+// overview, period days, HearthCycle's forecast and cycle list, settings and
+// pregnancy status. A day's other fields (mood, symptoms, notes…) are read only
+// when that day is opened (hearthcycle/day). Period days need a "period"-scope
+// key; the rest of the day editor and pregnancy mode need a "log" key.
 import {
   LitElement,
   html,
@@ -27,6 +29,46 @@ const PHASES = {
   luteal: ["Luteal phase", "mdi:moon-waning-crescent"],
   unknown: ["Phase unknown", "mdi:help-circle-outline"],
 };
+
+const MOODS = [
+  [1, "😞", "Very low"],
+  [2, "😕", "Low"],
+  [3, "😐", "Okay"],
+  [4, "🙂", "Good"],
+  [5, "😊", "Great"],
+];
+const MUCUS = [
+  ["dry", "Dry"],
+  ["moist", "Moist"],
+  ["creamy", "Creamy"],
+  ["eggwhite", "Egg white"],
+];
+const SEX = [
+  ["protected", "Protected"],
+  ["unprotected", "Unprotected"],
+];
+const TESTS = [
+  ["negative", "Negative"],
+  ["positive", "Positive"],
+];
+const FACTORS = [
+  ["stress", "Stress"],
+  ["illness", "Illness"],
+  ["travel", "Travel"],
+  ["sleep_disruption", "Poor sleep"],
+  ["medication_change", "Medication change"],
+];
+// The day fields the editor can change besides the period (log scope)
+const EDIT_FIELDS = [
+  "mood",
+  "symptom_ids",
+  "bbt",
+  "cervical_mucus",
+  "sex_activity",
+  "pregnancy_test",
+  "cycle_factor_keys",
+  "notes",
+];
 
 const ACCOUNT_KEY = "hearthcycle.account";
 const DAY_MS = 86400000;
@@ -57,6 +99,7 @@ class HearthCyclePanel extends LitElement {
       _toast: { state: true },
       _busy: { state: true },
       _flow: { state: true },
+      _day: { state: true },
     };
   }
 
@@ -70,6 +113,7 @@ class HearthCyclePanel extends LitElement {
     this._toast = null;
     this._busy = false;
     this._flow = "medium";
+    this._day = null;
     this._unsub = null;
     this._connection = null;
     try {
@@ -179,6 +223,8 @@ class HearthCyclePanel extends LitElement {
     const names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     const setting = this.hass?.locale?.first_weekday;
     if (setting && names.includes(setting)) return names.indexOf(setting);
+    const own = this._data?.settings?.week_starts_on;
+    if (own && names.includes(own)) return names.indexOf(own);
     try {
       const info = new Intl.Locale(this._lang).weekInfo || new Intl.Locale(this._lang).getWeekInfo?.();
       if (info?.firstDay) return info.firstDay % 7;
@@ -188,22 +234,49 @@ class HearthCyclePanel extends LitElement {
     return 0;
   }
 
+  // HearthCycle's own forecast for a day (GET /predictions), or null outside it
+  _marks(iso) {
+    const f = this._data?.forecast;
+    if (!f?.from || !f?.to || iso < f.from || iso > f.to) return null;
+    return f.marks?.[iso] || [];
+  }
+
   _inFertileWindow(iso) {
+    const marks = this._marks(iso);
+    if (marks) return marks.includes("fertile") || marks.includes("peak");
     const { fertility_window_start: s, fertility_window_end: e } = this._ov;
     if (!s || !e) return false;
     return iso >= s.slice(0, 10) && iso <= e.slice(0, 10);
   }
 
   _isOvulation(iso) {
+    const marks = this._marks(iso);
+    if (marks) return marks.includes("ovulation") || marks.includes("ovulation_tentative");
     return this._ov.ovulation_date && this._ov.ovulation_date.slice(0, 10) === iso;
   }
 
   _isPredicted(iso) {
+    const marks = this._marks(iso);
+    if (marks) return marks.includes("period");
     return (this._data?.predicted || []).includes(iso);
   }
 
   get _canWrite() {
     return this._data?.can_write !== false;
+  }
+
+  // A key that can write every day field and pregnancy mode
+  get _canLog() {
+    return (this._data?.scopes || []).includes("log");
+  }
+
+  get _unit() {
+    return this._data?.settings?.temperature_unit === "f" ? "f" : "c";
+  }
+
+  // Whether the owner shows a day-form field in HearthCycle (default: shown)
+  _shows(field) {
+    return this._data?.settings?.tracking?.[field] !== false;
   }
 
   // ----------------------------------------------------------------- actions
@@ -222,7 +295,7 @@ class HearthCyclePanel extends LitElement {
 
   _errorText(err) {
     if (err?.code === "read_only")
-      return "This API key is read-only. Use a 'period' key to log from here.";
+      return err?.message || "This API key can't make that change from here.";
     return `HearthCycle didn't accept that: ${err?.message || err}`;
   }
 
@@ -237,9 +310,14 @@ class HearthCyclePanel extends LitElement {
           ...(prev.flow ? { flow: prev.flow } : {}),
         });
       } else {
-        // Clearing the period also clears a cycle start the edit added
-        if (prev.period && this._days[iso]?.start) {
-          await this._send("set_period", { date: iso, is_period: false });
+        if (this._days[iso]?.start) {
+          if (this._data?.has_feed) {
+            // A current HearthCycle removes the start and keeps the period.
+            await this._send("unmark_cycle_start", { date: iso });
+          } else if (prev.period) {
+            // Older servers: clearing the period also clears the start.
+            await this._send("set_period", { date: iso, is_period: false });
+          }
         }
         await this._send("set_period", {
           date: iso,
@@ -311,6 +389,129 @@ class HearthCyclePanel extends LitElement {
     }
   }
 
+  // ------------------------------------------------------------ day editor
+
+  async _openDay(iso) {
+    this._dialog = { type: "day", date: iso };
+    this._day = { iso, loading: true };
+    try {
+      const data = await this._send("day", { date: iso });
+      if (this._day?.iso !== iso) return;
+      this._day = { iso, data, draft: this._draftFrom(data) };
+    } catch (err) {
+      // An older HearthCycle, or the read failed: the dialog keeps period only.
+      if (this._day?.iso === iso) this._day = { iso, error: true };
+      console.warn("hearthcycle day read failed", err);
+    }
+  }
+
+  _toUnit(celsius) {
+    const value = this._unit === "f" ? (celsius * 9) / 5 + 32 : celsius;
+    return Math.round(value * 100) / 100;
+  }
+
+  _draftFrom(d) {
+    return {
+      mood: d.mood || 0,
+      symptom_ids: [...(d.symptom_ids || [])],
+      bbt: d.bbt == null || d.bbt <= 0 ? "" : String(this._toUnit(d.bbt)),
+      cervical_mucus: d.cervical_mucus || "none",
+      sex_activity: d.sex_activity || "none",
+      pregnancy_test: d.pregnancy_test || "none",
+      cycle_factor_keys: [...(d.cycle_factor_keys || [])],
+      notes: d.notes || "",
+    };
+  }
+
+  // {field: value} for every field the draft changed, as the API takes it
+  _draftChanges() {
+    if (!this._day?.draft) return {};
+    const base = this._draftFrom(this._day.data);
+    const draft = this._day.draft;
+    const out = {};
+    for (const key of EDIT_FIELDS) {
+      const a = base[key];
+      const b = draft[key];
+      const same = Array.isArray(a) ? a.length === b.length && a.every((x) => b.includes(x)) : a === b;
+      if (same) continue;
+      out[key] = key === "bbt" ? (String(b).trim() === "" ? null : Number(String(b).replace(",", "."))) : b;
+    }
+    return out;
+  }
+
+  _setDraft(key, value) {
+    this._day = { ...this._day, draft: { ...this._day.draft, [key]: value } };
+  }
+
+  _toggleIn(key, value) {
+    const list = this._day.draft[key];
+    this._setDraft(key, list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+  }
+
+  async _saveDay() {
+    const iso = this._day.iso;
+    const changes = this._draftChanges();
+    if (!Object.keys(changes).length) {
+      this._closeDialog();
+      return;
+    }
+    if ("bbt" in changes && changes.bbt !== null && !(Number.isFinite(changes.bbt) && changes.bbt > 0)) {
+      this._showToast("Enter the temperature as a number, or leave it empty.");
+      return;
+    }
+    const base = this._draftFrom(this._day.data);
+    const undo = Object.fromEntries(
+      Object.keys(changes).map((k) => [k, k === "bbt" ? (base.bbt === "" ? null : Number(base.bbt)) : base[k]])
+    );
+    this._busy = true;
+    try {
+      await this._send("update_day", { date: iso, fields: changes });
+      this._busy = false;
+      this._dialog = null;
+      this._day = null;
+      const when = iso === this._today ? "Today" : this._fmt(iso);
+      this._showToast(`${when}: saved`, async () => {
+        this._toast = null;
+        try {
+          await this._send("update_day", { date: iso, fields: undo });
+          this._showToast("Change undone");
+        } catch (err) {
+          this._showToast(this._errorText(err));
+        }
+      });
+    } catch (err) {
+      this._showToast(this._errorText(err));
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  // ------------------------------------------------------------- pregnancy
+
+  async _setPregnancy(active, extra = {}) {
+    this._busy = true;
+    try {
+      await this._send("pregnancy", { active, ...extra });
+      this._busy = false;
+      this._dialog = null;
+      this._showToast(active ? "Pregnancy mode is on: cycle predictions are paused" : "Pregnancy mode is off");
+    } catch (err) {
+      this._showToast(this._errorText(err));
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  _confirmEndPregnancy() {
+    this._dialog = {
+      type: "confirm",
+      title: "End pregnancy mode?",
+      text: "Cycle predictions resume from today. Nothing else is recorded, and you can turn it back on later.",
+      action: "End pregnancy mode",
+      run: () => this._setPregnancy(false),
+    };
+  }
+
   async _runConfirm() {
     const dialog = this._dialog;
     this._dialog = null;
@@ -318,7 +519,9 @@ class HearthCyclePanel extends LitElement {
   }
 
   _closeDialog() {
-    if (!this._busy) this._dialog = null;
+    if (this._busy) return;
+    this._dialog = null;
+    this._day = null;
   }
 
   _toggleMenu() {
@@ -344,7 +547,8 @@ class HearthCyclePanel extends LitElement {
                 ? this._renderCalendar()
                 : this._renderInsights()}
                 <p class="disclaimer">
-                  Estimates calculated by HearthCycle from the data entered. Not medical advice, and not a method of contraception.
+                  ${this._data.forecast?.disclaimer ||
+                  "Estimates calculated by HearthCycle from the data entered. Not medical advice, and not a method of contraception."}
                 </p>`}
         </main>
         ${this._renderDialog()} ${this._renderToast()}
@@ -416,8 +620,9 @@ class HearthCyclePanel extends LitElement {
     return html`<div class="card notice info">
       <ha-icon icon="mdi:lock-outline"></ha-icon>
       <div>
-        <strong>Viewing only.</strong> This API key is read-only, so period days can't be logged from here.
-        In HearthCycle, generate a key with the <em>period</em> scope (Settings → API key), then open
+        <strong>Viewing only.</strong> This API key is read-only, so nothing can be logged from here.
+        In HearthCycle, create a key with the <em>period</em> scope (period days) or <em>log</em> scope (every
+        field and pregnancy mode) under Settings → API keys, then open
         <a href="/config/integrations/integration/hearthcycle">the HearthCycle integration</a> → ⋮ → Reconfigure and paste it.
       </div>
     </div>`;
@@ -437,6 +642,7 @@ class HearthCyclePanel extends LitElement {
 
     return html`
       <div class="today-grid">
+        ${this._renderPregnancy()}
         <div class="card hero">
           ${this._renderRing()}
           <div class="hero-text">
@@ -478,8 +684,72 @@ class HearthCyclePanel extends LitElement {
           (n) => html`<div class="card notice"><ha-icon icon="mdi:information-outline"></ha-icon>${n}</div>`
         )}
         ${this._canWrite ? this._renderLogToday() : nothing}
+        ${this._canLog && this._data.pregnancy && !this._data.pregnancy.active
+          ? html`<div class="card log quiet">
+              <div class="log-head">
+                <ha-icon icon="mdi:human-pregnant"></ha-icon>
+                <div>
+                  <h3>Pregnancy mode</h3>
+                  <p class="muted">Pauses cycle predictions everywhere HearthCycle shows them.</p>
+                </div>
+              </div>
+              <div class="log-foot">
+                <button
+                  class="btn"
+                  ?disabled=${this._busy}
+                  @click=${() => (this._dialog = { type: "pregnancy", by: "due_date", date: "" })}
+                >
+                  Turn on…
+                </button>
+              </div>
+            </div>`
+          : nothing}
       </div>
     `;
+  }
+
+  _renderPregnancy() {
+    const p = this._data?.pregnancy;
+    if (!p?.active) return nothing;
+    const week = p.this_week;
+    const due = p.days_until_due;
+    return html`<div class="card log preg">
+      <div class="log-head">
+        <ha-icon icon="mdi:human-pregnant"></ha-icon>
+        <div>
+          <h3>
+            Week ${p.weeks}${p.days_into_week ? html`<span class="muted"> + ${p.days_into_week} d</span>` : nothing}
+            <span class="chip">Trimester ${p.trimester}</span>
+          </h3>
+          <p class="muted">
+            Due ${this._fmt(p.due_date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} ·
+            ${p.overdue ? `${-due} days past` : due === 0 ? "today" : `${due} days to go`}
+          </p>
+        </div>
+      </div>
+      <div class="progress" role="img" aria-label="${p.progress_percent || 0}% of the way to the due date">
+        <i style="width:${p.progress_percent || 0}%"></i>
+      </div>
+      ${week
+        ? html`${week.size_label
+              ? html`<p><strong>Size:</strong> ${week.size_label}${week.length_cm ? ` · about ${week.length_cm} cm` : ""}</p>`
+              : nothing}
+            ${week.development ? html`<p>${week.development}</p>` : nothing}
+            ${week.milestones?.length
+              ? html`<ul class="milestones">
+                  ${week.milestones.map((m) => html`<li>${m}</li>`)}
+                </ul>`
+              : nothing}`
+        : nothing}
+      ${p.disclaimer ? html`<p class="muted small-text">${p.disclaimer}</p>` : nothing}
+      ${this._canLog
+        ? html`<div class="log-foot">
+            <button class="btn text" ?disabled=${this._busy} @click=${() => this._confirmEndPregnancy()}>
+              End pregnancy mode
+            </button>
+          </div>`
+        : nothing}
+    </div>`;
   }
 
   // Cycle progress ring: period days, fertile window and today's position
@@ -642,6 +912,8 @@ class HearthCyclePanel extends LitElement {
       if (entry?.period) classes.push("period", `f-${entry.flow || "medium"}`);
       else if (this._isPredicted(iso)) classes.push("predicted");
       if (this._inFertileWindow(iso)) classes.push("fertile");
+      if (this._marks(iso)?.includes("peak")) classes.push("peak");
+      if (this._marks(iso)?.includes("window") && !entry?.period) classes.push("window");
       const label = [
         this._fmt(iso, { weekday: "long", month: "long", day: "numeric" }),
         entry?.period ? `period${entry.flow ? `, ${entry.flow} flow` : ""}` : "",
@@ -656,7 +928,7 @@ class HearthCyclePanel extends LitElement {
         class=${classes.join(" ")}
         aria-label=${label}
         ?disabled=${future}
-        @click=${() => (this._dialog = { type: "day", date: iso })}
+        @click=${() => this._openDay(iso)}
       >
         <span class="num">${d.getDate()}</span>
         ${entry?.start ? html`<i class="start" title="Cycle start"></i>` : nothing}
@@ -685,7 +957,12 @@ class HearthCyclePanel extends LitElement {
         <span><ha-icon icon="mdi:egg-outline"></ha-icon>Ovulation (est.)</span>
         <span><i class="sw start"></i>Cycle start</span>
       </div>
-      <p class="hint muted">${this._canWrite ? "Tap a day to log or change it." : "Tap a day to see it."}</p>`;
+      <p class="hint muted">${this._canWrite ? "Tap a day to log or change it." : "Tap a day to see it."}</p>
+      ${this._data.forecast
+        ? html`<p class="hint muted small-text">
+            Predictions shown through ${this._fmt(this._data.forecast.to, { month: "long", day: "numeric", year: "numeric" })}.
+          </p>`
+        : nothing}`;
   }
 
   _renderDayDialog() {
@@ -732,6 +1009,7 @@ class HearthCyclePanel extends LitElement {
         ${entry.period && !entry.flow
           ? html`<p class="muted small-text">Logged as a period day with no flow recorded.</p>`
           : nothing}
+        ${this._renderDayDetails()}
       </div>
       <div class="dialog-foot">
         ${entry.start
@@ -743,7 +1021,172 @@ class HearthCyclePanel extends LitElement {
             >
               <ha-icon icon="mdi:flag-outline"></ha-icon><span>Start a cycle on this day</span>
             </button>`}
-        <button class="btn text" @click=${() => this._closeDialog()}>Done</button>
+        ${Object.keys(this._draftChanges()).length
+          ? html`<button class="btn primary" ?disabled=${this._busy} @click=${() => this._saveDay()}>
+              <ha-icon icon="mdi:content-save-outline"></ha-icon><span>Save</span>
+            </button>`
+          : html`<button class="btn text" @click=${() => this._closeDialog()}>Done</button>`}
+      </div>`;
+  }
+
+  // Everything but the period: read when the day is opened, editable with a log key
+  _renderDayDetails() {
+    const info = this._day;
+    if (!info || info.iso !== this._dialog.date || info.error) return nothing;
+    if (info.loading) return html`<p class="muted small-text detail-gap">Loading the rest of this day…</p>`;
+    const d = info.draft;
+    const off = this._busy || !this._canLog;
+    const symptoms = (this._data.symptoms || []).filter((s) => !s.archived || d.symptom_ids.includes(s.id));
+    const choice = (field, options, label) => html`<div class="field">
+      <div class="field-label">${label}</div>
+      <div class="segmented" role="radiogroup" aria-label=${label}>
+        ${options.map(
+          ([id, text]) => html`<button
+            role="radio"
+            aria-checked=${d[field] === id ? "true" : "false"}
+            class=${d[field] === id ? "selected" : ""}
+            ?disabled=${off}
+            @click=${() => this._setDraft(field, d[field] === id ? "none" : id)}
+          >
+            ${text}
+          </button>`
+        )}
+      </div>
+    </div>`;
+    const chips = (field, options, label) => html`<div class="field">
+      <div class="field-label">${label}</div>
+      <div class="segmented chips" role="group" aria-label=${label}>
+        ${options.map(
+          ([id, text]) => html`<button
+            role="checkbox"
+            aria-checked=${d[field].includes(id) ? "true" : "false"}
+            class=${d[field].includes(id) ? "selected" : ""}
+            ?disabled=${off}
+            @click=${() => this._toggleIn(field, id)}
+          >
+            ${text}
+          </button>`
+        )}
+      </div>
+    </div>`;
+    const by = info.data?.changed_by;
+
+    return html`<div class="details detail-gap">
+      ${!this._canLog && this._canWrite
+        ? html`<p class="muted small-text">
+            Mood, symptoms and the rest need a key with the <em>log</em> scope to change from here.
+          </p>`
+        : nothing}
+      <div class="field">
+        <div class="field-label">Mood</div>
+        <div class="segmented mood" role="radiogroup" aria-label="Mood">
+          ${MOODS.map(
+            ([value, emoji, text]) => html`<button
+              role="radio"
+              title=${text}
+              aria-label=${text}
+              aria-checked=${d.mood === value ? "true" : "false"}
+              class=${d.mood === value ? "selected" : ""}
+              ?disabled=${off}
+              @click=${() => this._setDraft("mood", d.mood === value ? 0 : value)}
+            >
+              ${emoji}
+            </button>`
+          )}
+        </div>
+      </div>
+      ${symptoms.length
+        ? chips(
+            "symptom_ids",
+            symptoms.map((s) => [s.id, `${s.icon ? `${s.icon} ` : ""}${s.name}`]),
+            "Symptoms"
+          )
+        : nothing}
+      ${this._shows("show_bbt")
+        ? html`<div class="field">
+            <label class="field-label" for="bbt">Basal temperature (°${this._unit.toUpperCase()})</label>
+            <input
+              id="bbt"
+              class="input"
+              inputmode="decimal"
+              placeholder=${this._unit === "f" ? "97.7" : "36.5"}
+              .value=${d.bbt}
+              ?disabled=${off}
+              @input=${(e) => this._setDraft("bbt", e.target.value)}
+            />
+          </div>`
+        : nothing}
+      ${this._shows("show_cervical_mucus") ? choice("cervical_mucus", MUCUS, "Cervical mucus") : nothing}
+      ${this._shows("show_sex_chip") ? choice("sex_activity", SEX, "Sex") : nothing}
+      ${choice("pregnancy_test", TESTS, "Pregnancy test")}
+      ${this._shows("show_cycle_factors") ? chips("cycle_factor_keys", FACTORS, "Cycle factors") : nothing}
+      ${this._shows("show_notes_field")
+        ? html`<div class="field">
+            <label class="field-label" for="notes">Notes</label>
+            <textarea
+              id="notes"
+              class="input"
+              rows="3"
+              .value=${d.notes}
+              ?disabled=${off}
+              @input=${(e) => this._setDraft("notes", e.target.value)}
+            ></textarea>
+          </div>`
+        : nothing}
+      ${by
+        ? html`<p class="muted small-text">
+            Last changed by ${by}${info.data.updated_at
+              ? ` · ${this._fmt(info.data.updated_at, { month: "short", day: "numeric" })}`
+              : ""}
+          </p>`
+        : nothing}
+    </div>`;
+  }
+
+  _renderPregnancyForm() {
+    const f = this._dialog;
+    const set = (patch) => (this._dialog = { ...f, ...patch });
+    return html`${this._dialogHeader("Turn on pregnancy mode")}
+      <div class="dialog-body">
+        <p>HearthCycle pauses cycle predictions while pregnancy mode is on and shows the weeks instead.</p>
+        <div class="field">
+          <div class="field-label">Count from</div>
+          <div class="segmented" role="radiogroup" aria-label="Count from">
+            ${[
+              ["due_date", "Due date"],
+              ["last_period_start", "First day of last period"],
+            ].map(
+              ([id, text]) => html`<button
+                role="radio"
+                aria-checked=${f.by === id ? "true" : "false"}
+                class=${f.by === id ? "selected" : ""}
+                @click=${() => set({ by: id })}
+              >
+                ${text}
+              </button>`
+            )}
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="pdate">${f.by === "due_date" ? "Estimated due date" : "First day of last period"}</label>
+          <input
+            id="pdate"
+            class="input"
+            type="date"
+            .value=${f.date}
+            @input=${(e) => set({ date: e.target.value })}
+          />
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn text" @click=${() => this._closeDialog()}>Cancel</button>
+        <button
+          class="btn primary"
+          ?disabled=${this._busy || !f.date}
+          @click=${() => this._setPregnancy(true, { [f.by]: f.date })}
+        >
+          Turn on
+        </button>
       </div>`;
   }
 
@@ -767,7 +1210,8 @@ class HearthCyclePanel extends LitElement {
       ["Cycles tracked", count ?? "–", ov.luteal_phase ? `luteal phase ${ov.luteal_phase} d${ov.luteal_phase_personalised ? "" : " (default)"}` : ""],
     ];
 
-    const maxLen = Math.max(35, ...cycles.map((c) => c.length || daysBetween(c.start, this._today) + 1));
+    const lenOf = (c) => c.length || c.days_so_far || daysBetween(c.start, this._today) + 1;
+    const maxLen = Math.max(35, ...cycles.map(lenOf));
     return html`
       <div class="tiles">
         ${tiles.map(
@@ -783,11 +1227,13 @@ class HearthCyclePanel extends LitElement {
         ${cycles.length
           ? html`<div class="cycles">
               ${cycles.map((c) => {
-                const len = c.length || daysBetween(c.start, this._today) + 1;
+                const len = lenOf(c);
                 const pct = (len / maxLen) * 100;
                 const per = c.period_length ? (c.period_length / len) * 100 : 0;
                 return html`<div class="cycle-row">
-                  <div class="cycle-date">${this._fmt(c.start, { month: "short", day: "numeric", year: "2-digit" })}</div>
+                  <div class="cycle-date" title=${c.uncertain ? "Start marked as uncertain" : ""}>
+                    ${this._fmt(c.start, { month: "short", day: "numeric", year: "2-digit" })}${c.uncertain ? " ?" : ""}
+                  </div>
                   <div class="cycle-bar ${c.current ? "current" : ""}" style="width:${pct}%">
                     <i class="per" style="width:${per}%"></i>
                   </div>
@@ -806,7 +1252,12 @@ class HearthCyclePanel extends LitElement {
   _renderDialog() {
     const d = this._dialog;
     if (!d) return nothing;
-    const body = d.type === "day" ? this._renderDayDialog() : this._renderConfirm();
+    const body =
+      d.type === "day"
+        ? this._renderDayDialog()
+        : d.type === "pregnancy"
+        ? this._renderPregnancyForm()
+        : this._renderConfirm();
     return html`<div class="scrim" @click=${(e) => e.target === e.currentTarget && this._closeDialog()}>
       <div class="dialog dialog-${d.type}" role="dialog" aria-modal="true">${body}</div>
     </div>`;
@@ -1553,6 +2004,78 @@ class HearthCyclePanel extends LitElement {
       }
       .facts-list ha-icon {
         color: var(--ov-muted);
+      }
+      .detail-gap {
+        margin-top: 20px;
+      }
+      .details {
+        display: grid;
+        gap: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--ov-border);
+      }
+      .field .field-label {
+        display: block;
+      }
+      .dialog-body > .field {
+        margin-top: 16px;
+      }
+      .segmented.mood button {
+        font-size: 22px;
+        padding: 4px 10px;
+      }
+      .segmented.chips button {
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+      .input {
+        width: 100%;
+        font: inherit;
+        color: var(--ov-text);
+        background: var(--secondary-background-color, transparent);
+        border: 1px solid var(--ov-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .input:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 0;
+      }
+      textarea.input {
+        resize: vertical;
+      }
+      .progress {
+        height: 8px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--ov-fertile) 18%, transparent);
+        overflow: hidden;
+        margin: 4px 0 12px;
+      }
+      .progress i {
+        display: block;
+        height: 100%;
+        background: var(--ov-fertile);
+      }
+      .preg h3 .chip {
+        margin-left: 6px;
+        vertical-align: middle;
+        background: color-mix(in srgb, var(--ov-fertile) 16%, transparent);
+        color: var(--ov-fertile);
+      }
+      .preg p {
+        margin: 0 0 8px;
+        line-height: 1.5;
+      }
+      .milestones {
+        margin: 0 0 8px;
+        padding-left: 20px;
+        line-height: 1.6;
+      }
+      .cal-day.peak {
+        background: color-mix(in srgb, var(--ov-fertile) 34%, transparent);
+      }
+      .cal-day.window:not(.predicted) {
+        box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--ov-period) 45%, transparent);
       }
       .field-label {
         font-size: 12px;

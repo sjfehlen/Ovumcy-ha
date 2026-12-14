@@ -26,15 +26,26 @@ There is no login, no session cookie and no stored password. You create the key 
 **Settings → API keys**: name it (e.g. "Home Assistant"), choose a scope, and paste it into Home
 Assistant; it is shown only once. An account can hold several keys, each revocable on its own.
 
-- **Scope:** a **read-only** key is enough for the sensors and for viewing the panel. To log
-  period days from the panel, use a **period** key: it can also set or clear the period flag
-  and flow on a day and mark or remove a cycle start, and nothing else. A **log** key can also
-  write any day field and turn pregnancy mode on or off; a **manage** key can also change the
-  account's reminder webhooks. The integration reads the key's scope, so the panel knows up front
-  whether it can write. Switch keys any time with Settings → Devices & services → HearthCycle →
-  ⋮ → **Reconfigure**.
+- **Scope:** pick the smallest one that does what you want. The integration reads the key's scope,
+  so the panel only offers what the key allows.
+
+  | Scope | Sensors and panel can… |
+  |---|---|
+  | `read` | show everything (view only) |
+  | `period` | also log period days and flow, and mark or remove a cycle start |
+  | `log` | also edit every day field (mood, symptoms, temperature, cervical mucus, sex, pregnancy test, cycle factors, notes) and turn pregnancy mode on or off |
+  | `manage` | also register Home Assistant as HearthCycle's **change webhook**, so edits made in HearthCycle show up within seconds instead of within a minute |
+
+  Switch keys any time with Settings → Devices & services → HearthCycle → ⋮ → **Reconfigure**.
 - **Timezone and source:** every request names Home Assistant's timezone, so "today" is the same
-  day in both, and every change is labelled "Home Assistant", which HearthCycle shows on the day.
+  day in both. Every change made from the panel is labelled *Home Assistant · <user>*, which
+  HearthCycle shows on the day, so a shared account shows who logged what.
+- **Updates:** the integration asks HearthCycle's change feed what changed every minute (a tiny
+  request) and re-reads predictions, cycles and settings only when something did, and hourly.
+  With a `manage` key, HearthCycle also posts a notice to a Home Assistant webhook on each change;
+  the notice carries no data and no signature, so Home Assistant only uses it as a cue to ask the
+  feed sooner. Removing the account turns the notices off again. The webhook URL uses Home
+  Assistant's *internal* URL (Settings → System → Network), which HearthCycle must be able to reach.
 - **Revoking or replacing the key** in HearthCycle makes the next poll fail with "rejected", and Home
   Assistant then asks you for a new key (a "Re-authenticate" prompt
   under Settings → Devices & Services) instead of retrying forever.
@@ -73,15 +84,21 @@ A sidebar panel in the style of Home Assistant's own pages:
 
 - **Today** — a cycle ring (day N of ~average, period and estimated fertile window marked), the
   phase, next period, fertile window and ovulation, and one-tap logging: *Period started today*
-  with a flow, or today's flow while a period is running.
-- **Calendar** — a month view of logged period days (shaded by flow), cycle starts, the
-  predicted period, the estimated fertile window and ovulation. Tap a day to set or clear its
-  period and flow, or start a cycle there. Every change has an Undo.
-- **Insights** — average cycle and period length, range, cycles tracked, and the last 12 cycles
-  as bars.
+  with a flow, or today's flow while a period is running. While pregnancy mode is on, a card shows
+  the week, trimester, due date and this week's notes from HearthCycle; a `log` key can turn
+  pregnancy mode on (from a due date or the last period) and off.
+- **Calendar** — a month view of logged period days (shaded by flow), cycle starts, and
+  HearthCycle's own forecast: predicted periods, fertile window and peak, and ovulation. Weeks
+  start on the day set in HearthCycle unless your Home Assistant profile picks one. Tap a day to set
+  or clear its period and flow or start a cycle there; with a `log` key, the same dialog edits
+  mood, symptoms, temperature (in the unit set in HearthCycle), cervical mucus, sex, pregnancy test,
+  cycle factors and notes, showing only the fields you track in HearthCycle. Every change has an
+  Undo.
+- **Insights** — average cycle and period length, range, cycles tracked, and HearthCycle's last 12
+  cycles as bars (uncertain starts marked with ?).
 
-Only period fields reach the panel: notes, mood, temperature, sex activity and symptoms stay in
-HearthCycle.
+The snapshot the panel receives holds period days, forecasts, cycles and settings. A day's other
+fields (mood, symptoms, notes…) are read from HearthCycle only when someone opens that day.
 
 ### Who sees which account
 
@@ -112,10 +129,12 @@ restart Home Assistant.
 
    > On Home Assistant before 2026.11, the Marketplace is the HACS add-on: the same steps work
    > under HACS → ⋮ → Custom repositories.
-3. In HearthCycle: Settings → API keys → name it, choose **Read only** (or **Period** to log from
-   the panel) → Create, and copy the key
+3. In HearthCycle: Settings → API keys → name it, choose a scope (**Read only** to view, **Period**
+   to log period days, **Log** to edit everything, **Manage** for instant updates; see the table
+   above) → Create, and copy the key
 4. Settings → Devices & Services → Add Integration → "HearthCycle"; give the account a name (e.g.
-   `Sam`, which makes entities like `sensor.hearthcycle_sam_current_cycle_day`), enter your instance's base URL
+   `Sam`, which makes entities like `sensor.hearthcycle_sam_current_cycle_day`; leave it empty to
+   use the display name from HearthCycle), enter your instance's base URL
    (e.g. `https://cycle.fehlenfusion.com`) and paste the key
 5. If setup fails with "Could not connect" and you've confirmed the URL works in a browser,
    your HA instance's DNS may not be resolving the hostname (this can happen on HAOS VMs not
@@ -145,6 +164,5 @@ to stand behind (see `suppression` in the API response) rather than guessing. Se
 
 ## Not supported
 
-- Logging anything other than period days and cycle starts. A period key can't write symptoms,
-  notes, temperature or mood, so neither can the panel.
 - Services/actions for automations; logging is panel-only for now.
+- Adding or renaming symptom types: that stays in HearthCycle (the panel offers the ones you have).

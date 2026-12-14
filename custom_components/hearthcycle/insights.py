@@ -47,7 +47,56 @@ def period_days(days: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             "start": start,
             "uncertain": bool(entry.get("is_uncertain")),
         }
+        if entry.get("changed_by"):
+            result[day.isoformat()]["by"] = str(entry["changed_by"])
     return result
+
+
+def apply_changes(
+    held: dict[str, dict[str, Any]], feed: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """Fold a /changes answer into the period days held.
+
+    Idempotent by date: the feed's cursor overlaps, so a day can come twice.
+    ``reset`` drops everything held and keeps the feed's days alone.
+    """
+    result = {} if feed.get("reset") else dict(held)
+    for gone in feed.get("deleted") or []:
+        day = _day(gone)
+        if day is not None:
+            result.pop(day.isoformat(), None)
+    for entry in feed.get("days") or []:
+        day = _day(entry.get("date"))
+        if day is None:
+            continue
+        kept = period_days([entry])
+        if kept:
+            result.update(kept)
+        else:
+            # Changed so that it is no longer a period day or a cycle start.
+            result.pop(day.isoformat(), None)
+    return result
+
+
+def server_cycles(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """HearthCycle's own cycle list (GET /cycles) in the panel's shape, newest first."""
+    result = []
+    for item in raw:
+        start = _day(item.get("start"))
+        if start is None:
+            continue
+        result.append(
+            {
+                "start": start.isoformat(),
+                "length": item.get("cycle_length") or None,
+                "period_length": item.get("period_length") or None,
+                "current": not item.get("completed", False),
+                "days_so_far": item.get("days_so_far"),
+                "uncertain": bool(item.get("uncertain")),
+            }
+        )
+    result.sort(key=lambda c: c["start"], reverse=True)
+    return result[:MAX_CYCLES]
 
 
 def _cycle_starts(logged: dict[str, dict[str, Any]]) -> list[date]:

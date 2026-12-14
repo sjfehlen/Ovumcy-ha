@@ -24,6 +24,10 @@ Endpoints referenced (see docs/openapi.yaml in HearthCycle):
   DELETE /api/v1/days/{date}/cycle-start    - remove a cycle start, keep the period (period)
   PUT    /api/v1/users/current/pregnancy    - start pregnancy mode (log)
   DELETE /api/v1/users/current/pregnancy    - end pregnancy mode (log)
+  GET    /api/v1/days/{date}                - one day's full entry (read)
+  GET    /api/v1/symptoms                   - symptom names (read)
+  POST   /api/v1/users/current/change-webhook - change notices to HA (manage)
+  DELETE /api/v1/users/current/change-webhook - stop change notices (manage)
 """
 from __future__ import annotations
 
@@ -248,6 +252,36 @@ class HearthCycleClient:
     async def async_end_pregnancy(self) -> None:
         """Turn pregnancy mode off (log scope)."""
         await self._request("DELETE", "/api/v1/users/current/pregnancy")
+
+    def for_source(self, label: str) -> "HearthCycleClient":
+        """The same client, labelling its writes with ``label`` (X-Source).
+
+        HearthCycle stores the label on the day it changed and shows it there,
+        so a shared account shows which Home Assistant user logged what.
+        """
+        clone = object.__new__(HearthCycleClient)
+        clone.__dict__.update(self.__dict__)
+        clone._source = label[:60]
+        return clone
+
+    async def async_get_day(self, day: date) -> dict[str, Any]:
+        """One day's full entry (read scope)."""
+        return await self._request("GET", f"/api/v1/days/{day.isoformat()}")
+
+    async def async_get_symptoms(self) -> list[dict[str, Any]]:
+        """The owner's symptom list, archived ones included (read scope)."""
+        result = await self._request("GET", "/api/v1/symptoms")
+        if isinstance(result, dict):
+            result = result.get("symptoms", [])
+        return result if isinstance(result, list) else []
+
+    async def async_set_change_webhook(self, url: str) -> None:
+        """Ask HearthCycle to POST a change notice to ``url`` (manage scope)."""
+        await self._request("POST", "/api/v1/users/current/change-webhook", json={"url": url})
+
+    async def async_delete_change_webhook(self) -> None:
+        """Turn HearthCycle's change notices off (manage scope)."""
+        await self._request("DELETE", "/api/v1/users/current/change-webhook")
 
     async def async_test_connection(self) -> dict[str, Any] | None:
         """Used by the config flow to validate the key before saving.
