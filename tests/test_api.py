@@ -53,3 +53,18 @@ async def test_error_mapping(api, aioclient_mock, status, exc):
         await api.async_set_period(date(2026, 12, 14), True)
     if status != 401:
         assert err.value.key == "cycle start replace required"
+
+
+
+async def test_requests_name_timezone_and_source(api, aioclient_mock):
+    api._timezone = "America/Chicago"
+    aioclient_mock.get(f"{BASE}/api/v1/stats/overview", json={})
+    await api.async_get_stats_overview()
+    headers = aioclient_mock.mock_calls[-1][3]
+    assert headers["X-Timezone"] == "America/Chicago"
+    assert headers["X-Source"] == "Home Assistant"
+
+
+async def test_current_key_is_none_on_an_older_server(api, aioclient_mock):
+    aioclient_mock.get(f"{BASE}/api/v1/api-key/current", status=403, json={"error": "api key route"})
+    assert await api.async_get_current_key() is None

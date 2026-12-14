@@ -78,11 +78,25 @@ def client():
         patch(f"{base}.async_get_days", AsyncMock(return_value=list(DAYS))) as days,
         patch(f"{base}.async_set_period", AsyncMock(return_value={})) as set_period,
         patch(f"{base}.async_mark_cycle_start", AsyncMock(return_value=None)) as cycle_start,
+        patch(f"{base}.async_unmark_cycle_start", AsyncMock(return_value=None)) as unmark,
+        patch(f"{base}.async_start_pregnancy", AsyncMock(return_value=None)) as start_pregnancy,
+        patch(f"{base}.async_end_pregnancy", AsyncMock(return_value=None)) as end_pregnancy,
+        # None is what an older HearthCycle without /api-key/current answers.
+        patch(f"{base}.async_get_current_key", AsyncMock(return_value=None)) as current_key,
     ):
         yield type(
             "Mocks",
             (),
-            {"overview": overview, "days": days, "set_period": set_period, "cycle_start": cycle_start},
+            {
+                "overview": overview,
+                "days": days,
+                "set_period": set_period,
+                "cycle_start": cycle_start,
+                "unmark": unmark,
+                "start_pregnancy": start_pregnancy,
+                "end_pregnancy": end_pregnancy,
+                "current_key": current_key,
+            },
         )
 
 

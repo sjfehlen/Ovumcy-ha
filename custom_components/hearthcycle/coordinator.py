@@ -30,8 +30,11 @@ class HearthCycleDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: HearthCycleClient) -> None:
         self.client = client
         self.entry = entry
-        # None until a write tells us; False once HearthCycle refused one as read-only.
+        # From the key's scope when the server reports it; otherwise None until a
+        # write tells us, and False once HearthCycle refused one as read-only.
         self.can_write: bool | None = None
+        # The key's {id, name, scope} and the account, from /api-key/current.
+        self.key_info: dict[str, Any] | None = None
         super().__init__(
             hass,
             _LOGGER,
@@ -42,6 +45,11 @@ class HearthCycleDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         today = dt_util.now().date()
         try:
+            current = await self.client.async_get_current_key()
+            if current:
+                self.key_info = current
+                scopes = current.get("scopes") or []
+                self.can_write = "period" in scopes
             overview = await self.client.async_get_stats_overview()
             try:
                 days = period_days(

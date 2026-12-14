@@ -217,3 +217,39 @@ async def test_rename_moves_device_and_entity_ids(hass, setup, client):
     assert registry.async_get("sensor.my_luteal") is not None  # customised ID untouched
     device = next(iter(dr.async_entries_for_config_entry(dr.async_get(hass), setup.entry_id)))
     assert device.name == "HearthCycle (Sam)"
+
+
+async def test_unmark_cycle_start(hass, setup, client, hass_ws_client):
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "hearthcycle/unmark_cycle_start", "date": "2026-12-14"})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert client.unmark.call_args.args[0].isoformat() == "2026-12-14"
+
+
+async def test_pregnancy_on_and_off(hass, setup, client, hass_ws_client):
+    ws = await hass_ws_client(hass)
+    await ws.send_json(
+        {"id": 1, "type": "hearthcycle/pregnancy", "active": True, "due_date": "2027-06-01"}
+    )
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert client.start_pregnancy.call_args.kwargs["due_date"].isoformat() == "2027-06-01"
+    await ws.send_json({"id": 2, "type": "hearthcycle/pregnancy", "active": False})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert client.end_pregnancy.called
+
+
+async def test_scope_from_key_sets_can_write(hass, entry, client):
+    client.current_key.return_value = {
+        "key": {"id": 1, "name": "Home Assistant", "scope": "period", "created_at": "2026-12-14T00:00:00Z"},
+        "scopes": ["read", "period"],
+        "account": {},
+        "request_timezone": "America/Chicago",
+    }
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
+    assert coordinator.can_write is True
+    assert coordinator.key_info["key"]["name"] == "Home Assistant"

@@ -1,16 +1,29 @@
 """Thin async client for the HearthCycle API, authenticated with a per-account API key.
 
-HearthCycle accepts `Authorization: Bearer <key>` on a short list of endpoints. A
-`read` key reaches the reads; a `period` key also logs period days. There
-is no login, no session cookie and no CSRF token: every request names the key
-and is authorised by it alone. A key is created in HearthCycle under
-Settings → API key and is shown once.
+HearthCycle accepts `Authorization: Bearer <key>` on a list of endpoints. Keys
+carry one of four ordered scopes: `read` reaches the reads, `period` also logs
+period days, `log` writes any day field and pregnancy mode, and `manage` also
+changes notification settings. There is no login, no session cookie and no CSRF
+token: every request names the key and is authorised by it alone. Keys are
+created in HearthCycle under Settings → API keys and are shown once.
+
+Every request names Home Assistant's timezone (X-Timezone) so "today" agrees
+with HA, and labels its writes (X-Source) so HearthCycle shows who changed a day.
 
 Endpoints referenced (see docs/openapi.yaml in HearthCycle):
-  GET   /api/v1/stats/overview             - cycle day/phase/predictions (read)
-  GET   /api/v1/days?from=&to=             - logged days in a range (read)
-  PATCH /api/v1/days/{date}                - period flag and flow only (period)
-  POST  /api/v1/days/{date}/cycle-start    - mark a new cycle (period)
+  GET    /api/v1/api-key/current            - the account and the key's scope (read)
+  GET    /api/v1/stats/overview             - cycle day/phase/predictions (read)
+  GET    /api/v1/days?from=&to=             - logged days in a range (read)
+  GET    /api/v1/changes?since=             - change feed (read)
+  GET    /api/v1/cycles                     - cycle history (read)
+  GET    /api/v1/predictions?from=&to=      - projected calendar (read)
+  GET    /api/v1/users/current/settings     - cycle and tracking settings (read)
+  GET    /api/v1/pregnancy                  - pregnancy status (read)
+  PATCH  /api/v1/days/{date}                - period flag and flow (period), any field (log)
+  POST   /api/v1/days/{date}/cycle-start    - mark a new cycle (period)
+  DELETE /api/v1/days/{date}/cycle-start    - remove a cycle start, keep the period (period)
+  PUT    /api/v1/users/current/pregnancy    - start pregnancy mode (log)
+  DELETE /api/v1/users/current/pregnancy    - end pregnancy mode (log)
 """
 from __future__ import annotations
 
@@ -80,10 +93,20 @@ class HearthCycleConflictError(HearthCycleApiError):
 class HearthCycleClient:
     """API-key client for a single HearthCycle account."""
 
-    def __init__(self, session: aiohttp.ClientSession, base_url: str, api_key: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        base_url: str,
+        api_key: str,
+        *,
+        timezone: str | None = None,
+        source: str = "Home Assistant",
+    ) -> None:
         self._session = session
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
+        self._timezone = timezone
+        self._source = source
 
     async def _request(
         self,
@@ -97,7 +120,10 @@ class HearthCycleClient:
         headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {self._api_key}",
+            "X-Source": self._source,
         }
+        if self._timezone:
+            headers["X-Timezone"] = self._timezone
         async with self._session.request(
             method,
             f"{self._base_url}{path}",
@@ -165,9 +191,74 @@ class HearthCycleClient:
             },
         )
 
-    async def async_test_connection(self) -> None:
-        """Used by the config flow to validate the key before saving."""
-        await self.async_get_stats_overview()
+    async def async_unmark_cycle_start(self, day: date) -> None:
+        """Remove a day's cycle-start mark, keeping its period and flow (period scope)."""
+        await self._request("DELETE", f"/api/v1/days/{day.isoformat()}/cycle-start")
+
+    async def async_update_day(self, day: date, fields: dict[str, Any]) -> dict[str, Any]:
+        """Change any of a day's fields; the rest keep their values (log scope)."""
+        return await self._request("PATCH", f"/api/v1/days/{day.isoformat()}", json=fields)
+
+    async def async_get_current_key(self) -> dict[str, Any] | None:
+        """The account and the key's id, name and scope, or None on an older server."""
+        try:
+            return await self._request("GET", "/api/v1/api-key/current")
+        except HearthCycleApiError as err:
+            if err.status in (403, 404, 405):
+                return None
+            raise
+
+    async def async_get_changes(self, since: str | None = None) -> dict[str, Any]:
+        """Days changed and dates deleted since a cursor (read scope)."""
+        params = {"since": since} if since else None
+        return await self._request("GET", "/api/v1/changes", params=params)
+
+    async def async_get_cycles(self) -> list[dict[str, Any]]:
+        """The owner's cycles, oldest first (read scope)."""
+        result = await self._request("GET", "/api/v1/cycles")
+        return result.get("cycles", []) if isinstance(result, dict) else []
+
+    async def async_get_predictions(self, start: date, end: date) -> dict[str, Any]:
+        """The projected calendar between two dates, inclusive (read scope)."""
+        return await self._request(
+            "GET",
+            "/api/v1/predictions",
+            params={"from": start.isoformat(), "to": end.isoformat()},
+        )
+
+    async def async_get_settings(self) -> dict[str, Any]:
+        """The owner's cycle and tracking settings (read scope)."""
+        return await self._request("GET", "/api/v1/users/current/settings")
+
+    async def async_get_pregnancy(self) -> dict[str, Any]:
+        """Pregnancy status, this week's card and journal totals (read scope)."""
+        return await self._request("GET", "/api/v1/pregnancy")
+
+    async def async_start_pregnancy(
+        self, *, due_date: date | None = None, last_period: date | None = None
+    ) -> None:
+        """Turn pregnancy mode on from a due date or a last-period date (log scope)."""
+        body: dict[str, str] = {}
+        if due_date:
+            body["due_date"] = due_date.isoformat()
+        if last_period:
+            body["last_period_start"] = last_period.isoformat()
+        await self._request("PUT", "/api/v1/users/current/pregnancy", json=body)
+
+    async def async_end_pregnancy(self) -> None:
+        """Turn pregnancy mode off (log scope)."""
+        await self._request("DELETE", "/api/v1/users/current/pregnancy")
+
+    async def async_test_connection(self) -> dict[str, Any] | None:
+        """Used by the config flow to validate the key before saving.
+
+        Answers the key's description on a server that has one, so the flow can
+        name the account; falls back to the stats read on an older server.
+        """
+        current = await self.async_get_current_key()
+        if current is None:
+            await self.async_get_stats_overview()
+        return current
 
 
 async def _error_key(resp: aiohttp.ClientResponse) -> str | None:

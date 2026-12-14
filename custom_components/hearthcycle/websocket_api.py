@@ -98,6 +98,7 @@ def snapshot(hass: HomeAssistant, entry: ConfigEntry | None, user) -> dict[str, 
         "title": entry.title,
         "today": today.isoformat(),
         "can_write": coordinator.can_write,
+        "key": (coordinator.key_info or {}).get("key"),
         "last_update_success": coordinator.last_update_success,
         "overview": overview,
         "days": days,
@@ -121,6 +122,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_set_period)
     websocket_api.async_register_command(hass, ws_cycle_start)
+    websocket_api.async_register_command(hass, ws_unmark_cycle_start)
+    websocket_api.async_register_command(hass, ws_pregnancy)
 
 
 @websocket_api.websocket_command(
@@ -169,11 +172,14 @@ async def _write(hass, connection, msg, action) -> None:
     try:
         await action(coordinator.client)
     except HearthCycleScopeError:
-        coordinator.can_write = False
+        # With the key's scope known, one refused write (say pregnancy mode
+        # with a period key) does not make the account read-only.
+        if coordinator.key_info is None:
+            coordinator.can_write = False
         connection.send_error(
             msg["id"],
             ERR_READ_ONLY,
-            "This API key is read-only. Generate a 'period' key in HearthCycle and enter it under the integration's Reconfigure.",
+            "This API key can't make that change. Create a key with a wider scope in HearthCycle ('period' for period days, 'log' for pregnancy mode) and enter it under the integration's Reconfigure.",
         )
         _notify(hass)
         return
@@ -245,5 +251,50 @@ async def ws_cycle_start(
         )
         # Make sure the day also reads as a period day, with the flow chosen.
         await client.async_set_period(msg["date"], True, msg.get("flow"))
+
+    await _write(hass, connection, msg, action)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/unmark_cycle_start",
+        vol.Optional("entry_id"): str,
+        vol.Required("date"): _date,
+    }
+)
+@websocket_api.async_response
+async def ws_unmark_cycle_start(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Remove a day's cycle-start mark; its period and flow stay."""
+
+    async def action(client):
+        await client.async_unmark_cycle_start(msg["date"])
+
+    await _write(hass, connection, msg, action)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/pregnancy",
+        vol.Optional("entry_id"): str,
+        vol.Required("active"): bool,
+        vol.Optional("due_date"): _date,
+        vol.Optional("last_period_start"): _date,
+    }
+)
+@websocket_api.async_response
+async def ws_pregnancy(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Turn pregnancy mode on (from a due date or last-period date) or off."""
+
+    async def action(client):
+        if msg["active"]:
+            await client.async_start_pregnancy(
+                due_date=msg.get("due_date"), last_period=msg.get("last_period_start")
+            )
+        else:
+            await client.async_end_pregnancy()
 
     await _write(hass, connection, msg, action)

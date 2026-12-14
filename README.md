@@ -23,12 +23,18 @@ Insights) that can also log period days.
 
 The integration authenticates with a **per-account API key**, sent as `Authorization: Bearer <key>`.
 There is no login, no session cookie and no stored password. You create the key in HearthCycle under
-**Settings → API key**, choose a scope, and paste it into Home Assistant; it is shown only once.
+**Settings → API keys**: name it (e.g. "Home Assistant"), choose a scope, and paste it into Home
+Assistant; it is shown only once. An account can hold several keys, each revocable on its own.
 
 - **Scope:** a **read-only** key is enough for the sensors and for viewing the panel. To log
   period days from the panel, use a **period** key: it can also set or clear the period flag
-  and flow on a day and mark a cycle start, and nothing else (no notes, symptoms or other data).
-  Switch keys any time with Settings → Devices & services → HearthCycle → ⋮ → **Reconfigure**.
+  and flow on a day and mark or remove a cycle start, and nothing else. A **log** key can also
+  write any day field and turn pregnancy mode on or off; a **manage** key can also change the
+  account's reminder webhooks. The integration reads the key's scope, so the panel knows up front
+  whether it can write. Switch keys any time with Settings → Devices & services → HearthCycle →
+  ⋮ → **Reconfigure**.
+- **Timezone and source:** every request names Home Assistant's timezone, so "today" is the same
+  day in both, and every change is labelled "Home Assistant", which HearthCycle shows on the day.
 - **Revoking or replacing the key** in HearthCycle makes the next poll fail with "rejected", and Home
   Assistant then asks you for a new key (a "Re-authenticate" prompt
   under Settings → Devices & Services) instead of retrying forever.
@@ -106,7 +112,8 @@ restart Home Assistant.
 
    > On Home Assistant before 2026.11, the Marketplace is the HACS add-on: the same steps work
    > under HACS → ⋮ → Custom repositories.
-3. In HearthCycle: Settings → API key → choose **Read only** → Generate, and copy the key
+3. In HearthCycle: Settings → API keys → name it, choose **Read only** (or **Period** to log from
+   the panel) → Create, and copy the key
 4. Settings → Devices & Services → Add Integration → "HearthCycle"; give the account a name (e.g.
    `Sam`, which makes entities like `sensor.hearthcycle_sam_current_cycle_day`), enter your instance's base URL
    (e.g. `https://cycle.fehlenfusion.com`) and paste the key

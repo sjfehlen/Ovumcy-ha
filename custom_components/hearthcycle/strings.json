@@ -29,7 +29,7 @@
     },
     "error": {
       "invalid_auth": "HearthCycle rejected this API key. It may have been revoked or replaced.",
-      "invalid_key_format": "That does not look like an HearthCycle API key — it should start with ovk_.",
+      "invalid_key_format": "That does not look like a HearthCycle API key — it should start with ovk_.",
       "cannot_connect": "Could not connect to the HearthCycle instance.",
       "name_required": "Give this account a name.",
       "name_in_use": "Another HearthCycle account already has this name."

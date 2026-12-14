@@ -22,13 +22,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     api_key = entry.data.get(CONF_API_KEY)
     if not api_key:
         # No key stored: ask for one through re-authentication.
-        raise ConfigEntryAuthFailed("an HearthCycle API key is required")
+        raise ConfigEntryAuthFailed("a HearthCycle API key is required")
 
     ip_override = entry.data.get(CONF_IP_OVERRIDE)
     # When ip_override is set, this session is self-owned (not HA's shared
     # one) and must be closed explicitly on unload, below.
     session = build_session(hass, entry.data[CONF_BASE_URL], ip_override)
-    client = HearthCycleClient(session, entry.data[CONF_BASE_URL], api_key)
+    client = HearthCycleClient(
+        session, entry.data[CONF_BASE_URL], api_key, timezone=hass.config.time_zone
+    )
 
     coordinator = HearthCycleDataUpdateCoordinator(hass, entry, client)
     try:
