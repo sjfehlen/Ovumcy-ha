@@ -92,7 +92,9 @@ HearthCycle.
 
 ### Who sees which account
 
-Add the integration once per HearthCycle account (each with that account's own API key). Then, for each
+Add the integration once per HearthCycle account (each with that account's own API key and its
+own name). Rename an account later with ⋮ → **Reconfigure**: the device and every entity ID still
+using the old automatic name follow. Then, for each
 account, choose **who can see it**: Settings → Devices & services → HearthCycle → the account's
 **Configure** → *People who can see this account*. Pick as many people as you like — the owner, a
 partner, and so on. Each person needs a Home Assistant user linked to them (Settings → People).
@@ -111,7 +113,8 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
 1. HACS → Integrations → ⋮ → Custom repositories → add this repo URL, category "Integration"
 2. Install "HearthCycle", restart Home Assistant
 3. In HearthCycle: Settings → API key → choose **Read only** → Generate, and copy the key
-4. Settings → Devices & Services → Add Integration → "HearthCycle"; enter your instance's base URL
+4. Settings → Devices & Services → Add Integration → "HearthCycle"; give the account a name (e.g.
+   `Sam`, which makes entities like `sensor.hearthcycle_sam_current_cycle_day`), enter your instance's base URL
    (e.g. `https://cycle.fehlenfusion.com`) and paste the key
 5. If setup fails with "Could not connect" and you've confirmed the URL works in a browser,
    your HA instance's DNS may not be resolving the hostname (this can happen on HAOS VMs not

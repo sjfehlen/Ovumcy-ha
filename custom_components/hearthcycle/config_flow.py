@@ -13,14 +13,15 @@ import hashlib
 import logging
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import urlparse
 
 import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.const import CONF_NAME
+from homeassistant.helpers import entity_registry as er, selector
+from homeassistant.util import slugify
 
 from .api import (
     HearthCycleApiError,
@@ -41,11 +42,59 @@ _LOGGER = logging.getLogger(__name__)
 
 STEP_USER_SCHEMA = vol.Schema(
     {
+        vol.Required(CONF_NAME): str,
         vol.Required(CONF_BASE_URL): str,
         vol.Required(CONF_API_KEY): str,
         vol.Optional(CONF_IP_OVERRIDE): str,
     }
 )
+
+
+def entry_title(name: str) -> str:
+    """The entry title, which is also the device name entity IDs start from."""
+    return f"HearthCycle ({name})"
+
+
+def account_name(entry: config_entries.ConfigEntry) -> str:
+    """The name the user gave this account (older entries: their title)."""
+    if entry.data.get(CONF_NAME):
+        return entry.data[CONF_NAME]
+    title = entry.title
+    if title.startswith("HearthCycle (") and title.endswith(")"):
+        return title[len("HearthCycle (") : -1]
+    return title
+
+
+def _name_taken(hass, name: str, exclude: str | None = None) -> bool:
+    """Two accounts with one name would collide on entity IDs (…_2)."""
+    wanted = slugify(name)
+    return any(
+        slugify(account_name(e)) == wanted
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.entry_id != exclude
+    )
+
+
+@callback
+def _rename_entity_ids(hass, entry: config_entries.ConfigEntry, old_title: str, new_title: str) -> None:
+    """Move entity IDs that still use the old automatic prefix to the new one.
+
+    IDs the user customised (not starting with the old prefix) are left alone,
+    and so is any rename whose target ID is already taken.
+    """
+    old_prefix, new_prefix = f"{slugify(old_title)}_", f"{slugify(new_title)}_"
+    if old_prefix == new_prefix:
+        return
+    registry = er.async_get(hass)
+    for ent in er.async_entries_for_config_entry(registry, entry.entry_id):
+        domain, object_id = ent.entity_id.split(".", 1)
+        if not object_id.startswith(old_prefix):
+            continue
+        target = f"{domain}.{new_prefix}{object_id[len(old_prefix):]}"
+        if registry.async_get(target) is not None or hass.states.get(target) is not None:
+            _LOGGER.warning("Not renaming %s: %s already exists", ent.entity_id, target)
+            continue
+        registry.async_update_entity(ent.entity_id, new_entity_id=target)
 
 STEP_REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): str})
 
@@ -110,21 +159,28 @@ class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(f"{base_url}::{fingerprint}")
             self._abort_if_unique_id_configured()
 
-            error = await _validate_key(self.hass, base_url, api_key, ip_override)
-            if error is None:
-                host = urlparse(base_url).hostname or base_url
+            name = user_input[CONF_NAME].strip()
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif _name_taken(self.hass, name):
+                errors[CONF_NAME] = "name_in_use"
+            elif (error := await _validate_key(self.hass, base_url, api_key, ip_override)) is not None:
+                errors["base"] = error
+            else:
                 return self.async_create_entry(
-                    title=f"HearthCycle ({host})",
+                    title=entry_title(name),
                     data={
+                        CONF_NAME: name,
                         CONF_BASE_URL: base_url,
                         CONF_API_KEY: api_key,
                         CONF_IP_OVERRIDE: ip_override,
                     },
                 )
-            errors["base"] = error
 
         return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(STEP_USER_SCHEMA, user_input or {}),
+            errors=errors
         )
 
     async def async_step_reauth(
@@ -163,27 +219,46 @@ class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Replace the API key, e.g. with a period-scope key for logging."""
+        """Rename the account and/or replace its API key (e.g. with a period key)."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
+        current_name = account_name(entry)
 
         if user_input is not None:
-            api_key = user_input[CONF_API_KEY].strip()
-            error = await _validate_key(
-                self.hass,
-                entry.data[CONF_BASE_URL],
-                api_key,
-                entry.data.get(CONF_IP_OVERRIDE),
-            )
-            if error is None:
-                return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_API_KEY: api_key}
+            name = user_input[CONF_NAME].strip()
+            api_key = (user_input.get(CONF_API_KEY) or "").strip()
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif _name_taken(self.hass, name, exclude=entry.entry_id):
+                errors[CONF_NAME] = "name_in_use"
+            elif api_key and (
+                error := await _validate_key(
+                    self.hass,
+                    entry.data[CONF_BASE_URL],
+                    api_key,
+                    entry.data.get(CONF_IP_OVERRIDE),
                 )
-            errors["base"] = error
+            ):
+                errors["base"] = error
+            else:
+                updates: dict[str, Any] = {CONF_NAME: name}
+                if api_key:
+                    updates[CONF_API_KEY] = api_key
+                new_title = entry_title(name)
+                _rename_entity_ids(self.hass, entry, entry.title, new_title)
+                return self.async_update_reload_and_abort(
+                    entry, title=new_title, data_updates=updates
+                )
 
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=current_name): str,
+                vol.Optional(CONF_API_KEY): str,
+            }
+        )
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=STEP_REAUTH_SCHEMA,
+            data_schema=schema,
             description_placeholders={"base_url": entry.data[CONF_BASE_URL]},
             errors=errors,
         )

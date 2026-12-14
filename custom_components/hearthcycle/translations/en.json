@@ -5,6 +5,7 @@
         "title": "Connect to HearthCycle",
         "description": "Enter the URL of your HearthCycle instance and an API key. Create the key in HearthCycle under Settings → API key and paste it here; it is shown only once. A read-only key shows your data; a 'period' key also lets the HearthCycle panel log period days.",
         "data": {
+          "name": "Account name (e.g. Sam): names the device and entities, like sensor.hearthcycle_sam_current_cycle_day",
           "base_url": "Base URL (e.g. https://cycle.fehlenfusion.com)",
           "api_key": "API key (starts with ovk_)",
           "ip_override": "IP override (optional) — pin the base URL's hostname to this IP if DNS can't resolve it (e.g. 10.5.1.57). HTTPS, the Host header, and cert checks still use the hostname above; only the network connection itself uses this IP."
@@ -18,22 +19,25 @@
         }
       },
       "reconfigure": {
-        "title": "Replace the HearthCycle API key",
-        "description": "Paste a new API key for {base_url}. To log period days from the HearthCycle panel, generate a key with the 'period' scope in HearthCycle under Settings → API key (it replaces the old key there).",
+        "title": "Rename or re-key this HearthCycle account",
+        "description": "Account at {base_url}. Changing the name also renames the device and every entity ID that still uses the old automatic name (IDs you customised are left alone). To log period days from the panel, paste a new API key with the 'period' scope (generate it in HearthCycle under Settings → API key); leave the key empty to keep the current one.",
         "data": {
-          "api_key": "API key (starts with ovk_)"
+          "name": "Account name",
+          "api_key": "New API key (optional, starts with ovk_)"
         }
       }
     },
     "error": {
       "invalid_auth": "HearthCycle rejected this API key. It may have been revoked or replaced.",
       "invalid_key_format": "That does not look like an HearthCycle API key — it should start with ovk_.",
-      "cannot_connect": "Could not connect to the HearthCycle instance."
+      "cannot_connect": "Could not connect to the HearthCycle instance.",
+      "name_required": "Give this account a name.",
+      "name_in_use": "Another HearthCycle account already has this name."
     },
     "abort": {
       "already_configured": "This HearthCycle account is already configured.",
       "reauth_successful": "The new API key was accepted.",
-      "reconfigure_successful": "The new API key was accepted."
+      "reconfigure_successful": "Saved."
     }
   },
   "entity": {
