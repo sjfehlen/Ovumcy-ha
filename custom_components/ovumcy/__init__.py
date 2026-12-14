@@ -12,7 +12,7 @@ from .api import OvumcyClient, build_session
 from .const import CONF_API_KEY, CONF_BASE_URL, CONF_IP_OVERRIDE, DOMAIN
 from .coordinator import OvumcyDataUpdateCoordinator
 from .panel import async_register_panel, async_unregister_panel
-from .websocket_api import SIGNAL_UPDATED, admin_only, async_register
+from .websocket_api import SIGNAL_UPDATED, async_register, people
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -71,8 +71,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _panel_admin_only(hass: HomeAssistant) -> bool:
-    """The sidebar entry is admin-only if any account asks for it."""
-    return any(admin_only(e) for e in hass.config_entries.async_entries(DOMAIN))
+    """The sidebar entry is admin-only until some account is shared with people.
+
+    Home Assistant can only hide a panel from non-admins as a whole; which
+    accounts a user sees inside it is decided per account (websocket_api).
+    """
+    return not any(people(e) for e in hass.config_entries.async_entries(DOMAIN))
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

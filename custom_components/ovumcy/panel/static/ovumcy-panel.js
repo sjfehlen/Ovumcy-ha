@@ -116,7 +116,7 @@ class OvumcyPanel extends LitElement {
     } catch (err) {
       this._error =
         err?.code === "unauthorized"
-          ? "The Ovumcy panel is limited to administrators. An admin can change this in the Ovumcy integration's options."
+          ? "This Ovumcy account isn't shared with you."
           : "Couldn't load Ovumcy. Make sure the integration is set up and Home Assistant has been restarted after updating.";
       console.error("ovumcy subscribe failed", err);
     }
@@ -400,8 +400,8 @@ class OvumcyPanel extends LitElement {
     if (this._data?.hidden) {
       return html`<div class="empty card">
         <ha-icon icon="mdi:lock-outline"></ha-icon>
-        <h2>Limited to administrators</h2>
-        <p>An admin can change who sees this panel in the Ovumcy integration's options.</p>
+        <h2>No Ovumcy account is shared with you</h2>
+        <p>An admin can add you under Settings → Devices & services → Ovumcy → Configure, on each account you should see.</p>
       </div>`;
     }
     return html`<div class="empty card">

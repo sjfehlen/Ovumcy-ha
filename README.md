@@ -86,9 +86,23 @@ A sidebar panel in the style of Home Assistant's own pages:
   as bars.
 
 Only period fields reach the panel: notes, mood, temperature, sex activity and symptoms stay in
-Ovumcy. **By default only Home Assistant admins can open the panel** (and its websocket API
-refuses everyone else, not just the sidebar link). Change it under Settings → Devices & services
-→ Ovumcy → **Configure**.
+Ovumcy.
+
+### Who sees which account
+
+Add the integration once per Ovumcy account (each with that account's own API key). Then, for each
+account, choose **who can see it**: Settings → Devices & services → Ovumcy → the account's
+**Configure** → *People who can see this account*. Pick as many people as you like — the owner, a
+partner, and so on. Each person needs a Home Assistant user linked to them (Settings → People).
+
+- The panel shows each user only the accounts that list them, with a switcher if there are
+  several. The panel's websocket API enforces the same list, not just the sidebar.
+- **Admins are not added automatically.** An account nobody is listed on is admins-only.
+- The sidebar entry stays admin-only until some account is shared; after that everyone sees the
+  sidebar entry, and anyone not listed on an account gets "No Ovumcy account is shared with you".
+- **This controls the panel only.** Home Assistant has no per-user entity permissions: every
+  account's sensors remain readable by any logged-in user through dashboards, history and
+  developer tools (see the recorder and voice-assistant notes below).
 
 ## Installation
 

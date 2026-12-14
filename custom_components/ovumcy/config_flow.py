@@ -5,7 +5,7 @@ Settings → API key. The key is validated live against
 GET /api/v1/stats/overview before the entry is created. A key that is later
 revoked or replaced starts Home Assistant's re-authentication flow; a key can
 also be swapped on purpose (for example read-only → period) with Reconfigure.
-Options hold whether the sidebar panel is for admins only.
+Options hold the people who can see the account in the panel.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 
 from .api import (
     OvumcyApiError,
@@ -29,11 +30,10 @@ from .api import (
     looks_like_api_key,
 )
 from .const import (
-    CONF_ADMIN_ONLY,
     CONF_API_KEY,
     CONF_BASE_URL,
     CONF_IP_OVERRIDE,
-    DEFAULT_ADMIN_ONLY,
+    CONF_PEOPLE,
     DOMAIN,
 )
 
@@ -190,17 +190,24 @@ class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OvumcyOptionsFlow(config_entries.OptionsFlow):
-    """Who can see the Ovumcy panel."""
+    """Who can see this account in the Ovumcy panel."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_ADMIN_ONLY, DEFAULT_ADMIN_ONLY)
+            return self.async_create_entry(
+                data={CONF_PEOPLE: list(user_input.get(CONF_PEOPLE) or [])}
+            )
+        current = list(self.config_entry.options.get(CONF_PEOPLE) or [])
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
-                {vol.Required(CONF_ADMIN_ONLY, default=current): bool}
+                {
+                    vol.Optional(CONF_PEOPLE, default=current): selector.EntitySelector(
+                        selector.EntitySelectorConfig(domain="person", multiple=True)
+                    )
+                }
             ),
+            description_placeholders={"account": self.config_entry.title},
         )

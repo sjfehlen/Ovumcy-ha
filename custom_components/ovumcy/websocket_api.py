@@ -4,9 +4,10 @@ The panel subscribes once and receives a full snapshot every time the
 coordinator updates. Writes go through ovumcy/set_period and
 ovumcy/cycle_start, which need a period-scope key.
 
-When an entry's "admin only" option is on (the default), every command here
-refuses non-admin users, not only the sidebar entry: hiding the panel alone
-would leave the data one websocket call away.
+Each account (config entry) lists the Home Assistant people who can see it;
+an empty list means admins only. Every command here checks that list, not
+only the sidebar: hiding an account in the panel alone would leave its data
+one websocket call away.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.util import dt as dt_util
 
 from .api import OvumcyApiError, OvumcyAuthError, OvumcyConflictError, OvumcyScopeError
-from .const import CONF_ADMIN_ONLY, DEFAULT_ADMIN_ONLY, DOMAIN, FLOWS
+from .const import CONF_PEOPLE, DOMAIN, FLOWS
 from .insights import cycles, predicted_period, summary
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,27 +41,38 @@ ERR_REFUSED = "refused"
 ERR_UNAVAILABLE = "unavailable"
 
 
-def admin_only(entry: ConfigEntry) -> bool:
-    return entry.options.get(CONF_ADMIN_ONLY, DEFAULT_ADMIN_ONLY)
+def people(entry: ConfigEntry) -> list[str]:
+    """The person entities allowed to see this account ([] = admins only)."""
+    return list(entry.options.get(CONF_PEOPLE) or [])
+
+
+def can_see(hass: HomeAssistant, entry: ConfigEntry, user) -> bool:
+    """Whether this Home Assistant user may see this Ovumcy account."""
+    allowed = people(entry)
+    if not allowed:
+        return user.is_admin
+    for entity_id in allowed:
+        state = hass.states.get(entity_id)
+        if state is not None and state.attributes.get("user_id") == user.id:
+            return True
+    return False
 
 
 def _entries(hass: HomeAssistant) -> list[ConfigEntry]:
     return hass.config_entries.async_entries(DOMAIN)
 
 
-def _pick_entry(hass: HomeAssistant, entry_id: str | None) -> ConfigEntry | None:
-    entries = _entries(hass)
+def _pick_entry(hass: HomeAssistant, entry_id: str | None, user) -> ConfigEntry | None:
+    """The account to show: the one asked for if this user may see it, else
+    the first loaded account they may see."""
+    visible = [e for e in _entries(hass) if can_see(hass, e, user)]
     if entry_id:
-        match = next((e for e in entries if e.entry_id == entry_id), None)
+        match = next((e for e in visible if e.entry_id == entry_id), None)
         if match is not None:
             return match
-        # A remembered account that was since removed: fall back to the default.
-    loaded = [e for e in entries if e.state is ConfigEntryState.LOADED]
-    return (loaded or entries or [None])[0]
-
-
-def _visible(entry: ConfigEntry, connection: websocket_api.ActiveConnection) -> bool:
-    return connection.user.is_admin or not admin_only(entry)
+        # Removed, or no longer shared with this user: fall back.
+    loaded = [e for e in visible if e.state is ConfigEntryState.LOADED]
+    return (loaded or visible or [None])[0]
 
 
 def _coordinator(hass: HomeAssistant, entry: ConfigEntry):
@@ -68,9 +80,12 @@ def _coordinator(hass: HomeAssistant, entry: ConfigEntry):
     return stored["coordinator"] if stored else None
 
 
-def snapshot(hass: HomeAssistant, entry: ConfigEntry | None) -> dict[str, Any]:
+def snapshot(hass: HomeAssistant, entry: ConfigEntry | None, user) -> dict[str, Any]:
     """Everything the panel shows for one Ovumcy account."""
-    coordinator = _coordinator(hass, entry) if entry else None
+    if entry is None:
+        # Ovumcy is set up, but no account is shared with this user.
+        return {"loaded": False, "hidden": bool(_entries(hass))}
+    coordinator = _coordinator(hass, entry)
     if coordinator is None or coordinator.data is None:
         return {"loaded": False}
     overview = coordinator.data.get("overview") or {}
@@ -92,7 +107,7 @@ def snapshot(hass: HomeAssistant, entry: ConfigEntry | None) -> dict[str, Any]:
         "accounts": [
             {"entry_id": e.entry_id, "title": e.title}
             for e in _entries(hass)
-            if e.state is ConfigEntryState.LOADED
+            if e.state is ConfigEntryState.LOADED and can_see(hass, e, user)
         ],
     }
 
@@ -117,18 +132,15 @@ def ws_subscribe(
 ) -> None:
     """Send a snapshot now and after every update."""
     wanted = msg.get("entry_id")
-    entry = _pick_entry(hass, wanted)
-    if entry is not None and not _visible(entry, connection):
-        connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Admins only")
-        return
+    user = connection.user
 
     @callback
     def _send() -> None:
-        current = _pick_entry(hass, wanted)
-        if current is not None and not _visible(current, connection):
-            connection.send_message(websocket_api.event_message(msg["id"], {"loaded": False, "hidden": True}))
-            return
-        connection.send_message(websocket_api.event_message(msg["id"], snapshot(hass, current)))
+        # Re-checked on every update, so un-sharing takes effect immediately.
+        current = _pick_entry(hass, wanted, user)
+        connection.send_message(
+            websocket_api.event_message(msg["id"], snapshot(hass, current, user))
+        )
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATED, _send)
     connection.send_result(msg["id"])
@@ -144,13 +156,15 @@ def _date(value: str) -> date:
 
 async def _write(hass, connection, msg, action) -> None:
     """Run one write against the entry, refresh, and answer the panel."""
-    entry = _pick_entry(hass, msg.get("entry_id"))
-    coordinator = _coordinator(hass, entry) if entry else None
+    entry = _pick_entry(hass, msg.get("entry_id"), connection.user)
+    if entry is None or (msg.get("entry_id") and entry.entry_id != msg["entry_id"]):
+        connection.send_error(
+            msg["id"], websocket_api.ERR_UNAUTHORIZED, "This Ovumcy account isn't shared with you"
+        )
+        return
+    coordinator = _coordinator(hass, entry)
     if coordinator is None:
         connection.send_error(msg["id"], ERR_UNAVAILABLE, "Ovumcy isn't loaded")
-        return
-    if not _visible(entry, connection):
-        connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Admins only")
         return
     try:
         await action(coordinator.client)

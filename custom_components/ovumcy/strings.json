@@ -90,13 +90,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Ovumcy panel",
-        "description": "The Ovumcy panel shows reproductive-health data. Choose who can open it.",
+        "title": "Who can see this account",
+        "description": "Choose the people who can open {account} in the Ovumcy panel. Each person needs a Home Assistant user linked to them (Settings → People). Leave empty for Home Assistant admins only; admins are not added automatically.\n\nThis controls the panel only. Home Assistant has no per-user entity permissions, so this account's sensors stay readable by every logged-in user through dashboards, history and developer tools.",
         "data": {
-          "admin_only": "Only Home Assistant admins can see the Ovumcy panel"
-        },
-        "data_description": {
-          "admin_only": "When off, every Home Assistant user (including wall tablets and guest accounts) can open the panel and log period days."
+          "people": "People who can see this account"
         }
       }
     }

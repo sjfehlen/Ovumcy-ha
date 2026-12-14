@@ -6,9 +6,9 @@ CONF_BASE_URL = "base_url"
 CONF_API_KEY = "api_key"
 CONF_IP_OVERRIDE = "ip_override"
 
-# Options
-CONF_ADMIN_ONLY = "admin_only"
-DEFAULT_ADMIN_ONLY = True
+# Options: the person entities who can see this account in the panel.
+# Empty means Home Assistant admins only.
+CONF_PEOPLE = "people"
 
 DEFAULT_SCAN_INTERVAL_MINUTES = 60
 
