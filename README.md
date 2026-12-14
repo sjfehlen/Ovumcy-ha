@@ -1,8 +1,9 @@
 # Ovumcy for Home Assistant
 
 Custom integration (HACS-installable) for [Ovumcy](https://github.com/ovumcy/ovumcy-web), a
-self-hosted menstrual cycle tracker. Polls `GET /api/v1/stats/overview` and exposes cycle day,
-phase, fertility status, and predicted period/ovulation dates as sensors.
+self-hosted menstrual cycle tracker. Exposes cycle day, phase, fertility status, and predicted
+period/ovulation dates as sensors, and adds an **Ovumcy** sidebar panel (Today, Calendar,
+Insights) that can also log period days.
 
 > [!WARNING]
 > **Disclaimer.** This is an unofficial, community-built integration. It is not made, endorsed or
@@ -32,8 +33,10 @@ There is no login, no session cookie and no stored password. You create the key 
 [sjfehlen/ovumcy-web](https://github.com/sjfehlen/ovumcy-web) fork. Upstream
 `ovumcy/ovumcy-web` has no API keys, so on a stock install this integration cannot sign in.
 
-- **Scope:** a **read-only** key is all this integration needs (it only calls
-  `GET /api/v1/stats/overview`). Prefer it: a leaked read-only key can't change anything.
+- **Scope:** a **read-only** key is enough for the sensors and for viewing the panel. To log
+  period days from the panel, use a **period** key: it can also set or clear the period flag
+  and flow on a day and mark a cycle start, and nothing else (no notes, symptoms or other data).
+  Switch keys any time with Settings → Devices & services → Ovumcy → ⋮ → **Reconfigure**.
 - **Revoking or replacing the key** in Ovumcy makes the next poll fail with "rejected", and Home
   Assistant then asks you for a new key (a "Re-authenticate" prompt
   under Settings → Devices & Services) instead of retrying forever.
@@ -68,6 +71,24 @@ yourself:
   on your HA instance's default exposure settings. Check Settings → Voice Assistants after setup
   and explicitly un-expose these entities unless you want your voice assistant able to answer
   "what's her cycle day" out loud.
+
+## The Ovumcy panel
+
+A sidebar panel in the style of Home Assistant's own pages:
+
+- **Today** — a cycle ring (day N of ~average, period and estimated fertile window marked), the
+  phase, next period, fertile window and ovulation, and one-tap logging: *Period started today*
+  with a flow, or today's flow while a period is running.
+- **Calendar** — a month view of logged period days (shaded by flow), cycle starts, the
+  predicted period, the estimated fertile window and ovulation. Tap a day to set or clear its
+  period and flow, or start a cycle there. Every change has an Undo.
+- **Insights** — average cycle and period length, range, cycles tracked, and the last 12 cycles
+  as bars.
+
+Only period fields reach the panel: notes, mood, temperature, sex activity and symptoms stay in
+Ovumcy. **By default only Home Assistant admins can open the panel** (and its websocket API
+refuses everyone else, not just the sidebar link). Change it under Settings → Devices & services
+→ Ovumcy → **Configure**.
 
 ## Installation
 
@@ -105,6 +126,6 @@ to stand behind (see `suppression` in the API response) rather than guessing. Se
 
 ## Not supported
 
-- Writing data. A "read and log periods" key exists in Ovumcy, but this integration only reads;
-  it does not expose start/end-period actions.
-- Anything that needs more than `GET /api/v1/stats/overview`.
+- Logging anything other than period days and cycle starts. A period key can't write symptoms,
+  notes, temperature or mood, so neither can the panel.
+- Services/actions for automations; logging is panel-only for now.

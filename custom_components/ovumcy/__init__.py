@@ -6,9 +6,13 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
 from .api import OvumcyClient, build_session
 from .const import CONF_API_KEY, CONF_BASE_URL, CONF_IP_OVERRIDE, DOMAIN
 from .coordinator import OvumcyDataUpdateCoordinator
+from .panel import async_register_panel, async_unregister_panel
+from .websocket_api import SIGNAL_UPDATED, admin_only, async_register
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -54,7 +58,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "owns_session": bool(ip_override),
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Panel: websocket feed, pushed on every coordinator update
+    async_register(hass)
+    await async_register_panel(hass, _panel_admin_only(hass))
+    entry.async_on_unload(
+        coordinator.async_add_listener(lambda: async_dispatcher_send(hass, SIGNAL_UPDATED))
+    )
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    async_dispatcher_send(hass, SIGNAL_UPDATED)
     return True
+
+
+def _panel_admin_only(hass: HomeAssistant) -> bool:
+    """The sidebar entry is admin-only if any account asks for it."""
+    return any(admin_only(e) for e in hass.config_entries.async_entries(DOMAIN))
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await async_register_panel(hass, _panel_admin_only(hass))
+    async_dispatcher_send(hass, SIGNAL_UPDATED)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -64,4 +87,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stored = hass.data[DOMAIN].pop(entry.entry_id)
         if stored["owns_session"]:
             await stored["session"].close()
+        if not hass.data[DOMAIN]:
+            async_unregister_panel(hass)
+        async_dispatcher_send(hass, SIGNAL_UPDATED)
     return unload_ok

@@ -80,4 +80,6 @@ class OvumcyBinarySensor(
 
     @property
     def is_on(self) -> bool | None:
-        return self.entity_description.value_fn(self.coordinator.data or {})
+        overview = (self.coordinator.data or {}).get("overview") or {}
+        value = self.entity_description.value_fn(overview)
+        return None if value is None else bool(value)

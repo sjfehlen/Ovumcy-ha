@@ -144,4 +144,13 @@ class OvumcySensor(CoordinatorEntity[OvumcyDataUpdateCoordinator], SensorEntity)
 
     @property
     def native_value(self) -> Any:
-        return self.entity_description.value_fn(self.coordinator.data or {})
+        overview = (self.coordinator.data or {}).get("overview") or {}
+        value = self.entity_description.value_fn(overview)
+        options = self.entity_description.options
+        if options is not None and value not in options:
+            # A value this version doesn't know (a newer Ovumcy) reads as
+            # unknown instead of making Home Assistant drop the entity.
+            if value is not None:
+                _LOGGER.debug("Unexpected %s value from Ovumcy: %r", self.entity_description.key, value)
+            return None
+        return value

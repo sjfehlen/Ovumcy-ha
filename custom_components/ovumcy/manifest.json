@@ -5,11 +5,12 @@
     "@sjfehlen"
   ],
   "config_flow": true,
+  "dependencies": [],
   "documentation": "https://github.com/sjfehlen/Ovumcy-ha",
-  "issue_tracker": "https://github.com/sjfehlen/Ovumcy-ha/issues",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/sjfehlen/Ovumcy-ha/issues",
   "requirements": [
     "aiohttp"
   ],
-  "version": "0.2.1"
+  "version": "0.3.0"
 }

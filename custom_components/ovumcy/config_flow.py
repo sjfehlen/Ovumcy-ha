@@ -3,7 +3,9 @@
 Setup asks for the instance URL and an API key created in Ovumcy under
 Settings → API key. The key is validated live against
 GET /api/v1/stats/overview before the entry is created. A key that is later
-revoked or replaced starts Home Assistant's re-authentication flow.
+revoked or replaced starts Home Assistant's re-authentication flow; a key can
+also be swapped on purpose (for example read-only → period) with Reconfigure.
+Options hold whether the sidebar panel is for admins only.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.core import callback
 
 from .api import (
     OvumcyApiError,
@@ -25,7 +28,14 @@ from .api import (
     build_session,
     looks_like_api_key,
 )
-from .const import CONF_API_KEY, CONF_BASE_URL, CONF_IP_OVERRIDE, DOMAIN
+from .const import (
+    CONF_ADMIN_ONLY,
+    CONF_API_KEY,
+    CONF_BASE_URL,
+    CONF_IP_OVERRIDE,
+    DEFAULT_ADMIN_ONLY,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +85,13 @@ class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the initial setup and re-authentication steps."""
 
     VERSION = 2
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> config_entries.OptionsFlow:
+        return OvumcyOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -141,4 +158,49 @@ class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=STEP_REAUTH_SCHEMA,
             description_placeholders={"base_url": entry.data[CONF_BASE_URL]},
             errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Replace the API key, e.g. with a period-scope key for logging."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            api_key = user_input[CONF_API_KEY].strip()
+            error = await _validate_key(
+                self.hass,
+                entry.data[CONF_BASE_URL],
+                api_key,
+                entry.data.get(CONF_IP_OVERRIDE),
+            )
+            if error is None:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_API_KEY: api_key}
+                )
+            errors["base"] = error
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=STEP_REAUTH_SCHEMA,
+            description_placeholders={"base_url": entry.data[CONF_BASE_URL]},
+            errors=errors,
+        )
+
+
+class OvumcyOptionsFlow(config_entries.OptionsFlow):
+    """Who can see the Ovumcy panel."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_ADMIN_ONLY, DEFAULT_ADMIN_ONLY)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_ADMIN_ONLY, default=current): bool}
+            ),
         )

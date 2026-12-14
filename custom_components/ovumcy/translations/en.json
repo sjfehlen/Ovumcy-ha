@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to Ovumcy",
-        "description": "Enter the URL of your Ovumcy instance and an API key. Create the key in Ovumcy under Settings → API key — a read-only key is enough — and paste it here; it is shown only once.",
+        "description": "Enter the URL of your Ovumcy instance and an API key. Create the key in Ovumcy under Settings → API key and paste it here; it is shown only once. A read-only key shows your data; a 'period' key also lets the Ovumcy panel log period days.",
         "data": {
           "base_url": "Base URL (e.g. https://cycle.fehlenfusion.com)",
           "api_key": "API key (starts with ovk_)",
@@ -16,6 +16,13 @@
         "data": {
           "api_key": "API key (starts with ovk_)"
         }
+      },
+      "reconfigure": {
+        "title": "Replace the Ovumcy API key",
+        "description": "Paste a new API key for {base_url}. To log period days from the Ovumcy panel, generate a key with the 'period' scope in Ovumcy under Settings → API key (it replaces the old key there).",
+        "data": {
+          "api_key": "API key (starts with ovk_)"
+        }
       }
     },
     "error": {
@@ -25,7 +32,8 @@
     },
     "abort": {
       "already_configured": "This Ovumcy account is already configured.",
-      "reauth_successful": "The new API key was accepted."
+      "reauth_successful": "The new API key was accepted.",
+      "reconfigure_successful": "The new API key was accepted."
     }
   },
   "entity": {
@@ -76,6 +84,20 @@
       },
       "ovulation_confirmed": {
         "name": "Ovulation confirmed"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ovumcy panel",
+        "description": "The Ovumcy panel shows reproductive-health data. Choose who can open it.",
+        "data": {
+          "admin_only": "Only Home Assistant admins can see the Ovumcy panel"
+        },
+        "data_description": {
+          "admin_only": "When off, every Home Assistant user (including wall tablets and guest accounts) can open the panel and log period days."
+        }
       }
     }
   }

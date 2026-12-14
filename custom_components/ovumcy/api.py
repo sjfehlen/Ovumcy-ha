@@ -1,16 +1,21 @@
 """Thin async client for the Ovumcy API, authenticated with a per-account API key.
 
 Ovumcy (the sjfehlen fork, and any build that includes per-account API keys)
-accepts `Authorization: Bearer <key>` on a short list of read endpoints. There
+accepts `Authorization: Bearer <key>` on a short list of endpoints. A
+`read` key reaches the reads; a `period` key also logs period days. There
 is no login, no session cookie and no CSRF token: every request names the key
 and is authorised by it alone. A key is created in Ovumcy under
 Settings → API key and is shown once.
 
 Endpoints referenced (see docs/openapi.yaml in the Ovumcy fork):
-  GET  /api/v1/stats/overview   - StatsOverview: cycle day/phase/predictions
+  GET   /api/v1/stats/overview             - cycle day/phase/predictions (read)
+  GET   /api/v1/days?from=&to=             - logged days in a range (read)
+  PATCH /api/v1/days/{date}                - period flag and flow only (period)
+  POST  /api/v1/days/{date}/cycle-start    - mark a new cycle (period)
 """
 from __future__ import annotations
 
+from datetime import date
 import logging
 from typing import Any
 from urllib.parse import urlparse
@@ -53,7 +58,24 @@ class OvumcyAuthError(Exception):
 
 
 class OvumcyApiError(Exception):
-    """Raised for any other non-2xx response from the Ovumcy API."""
+    """Raised for any other non-2xx response from the Ovumcy API.
+
+    ``status`` is the HTTP status and ``key`` the stable error key from
+    Ovumcy's error envelope, when it sent one.
+    """
+
+    def __init__(self, message: str, status: int | None = None, key: str | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+        self.key = key
+
+
+class OvumcyScopeError(OvumcyApiError):
+    """A write was refused because the key is read-only (or onboarding is unfinished)."""
+
+
+class OvumcyConflictError(OvumcyApiError):
+    """The day already holds data that the write would overwrite (409)."""
 
 
 class OvumcyClient:
@@ -64,34 +86,101 @@ class OvumcyClient:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
 
-    async def _request(self, method: str, path: str) -> dict[str, Any]:
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
+        data: dict[str, str] | None = None,
+    ) -> Any:
         headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {self._api_key}",
         }
         async with self._session.request(
-            method, f"{self._base_url}{path}", headers=headers
+            method,
+            f"{self._base_url}{path}",
+            headers=headers,
+            params=params,
+            json=json,
+            data=data,
         ) as resp:
             if resp.status == 401:
                 # Ovumcy answers an unknown, revoked and malformed key identically.
                 raise OvumcyAuthError("the API key was rejected (revoked, replaced or invalid)")
-            if resp.status == 403:
-                # A key reaches only the routes its scope allows; a 403 here means
-                # this build or this account refuses it (for example onboarding is
-                # not finished), not that the key is wrong.
-                try:
-                    body = await resp.json(content_type=None)
-                    message = body.get("error", "forbidden")
-                except (ValueError, aiohttp.ContentTypeError):
-                    message = "forbidden (non-JSON body)"
-                raise OvumcyApiError(f"Ovumcy refused the request: {message}")
-            resp.raise_for_status()
+            if resp.status >= 400:
+                key = await _error_key(resp)
+                if resp.status == 403:
+                    # A key reaches only the routes its scope allows: on a write
+                    # this means the key is read-only.
+                    raise OvumcyScopeError(
+                        f"Ovumcy refused the request: {key or 'forbidden'}", 403, key
+                    )
+                if resp.status == 409:
+                    raise OvumcyConflictError(
+                        f"Ovumcy reported a conflict: {key or 'conflict'}", 409, key
+                    )
+                raise OvumcyApiError(
+                    f"Ovumcy answered {resp.status}: {key or resp.reason}", resp.status, key
+                )
             return await resp.json(content_type=None)
 
     async def async_get_stats_overview(self) -> dict[str, Any]:
         """Fetch /api/v1/stats/overview — cycle day, phase, predictions."""
         return await self._request("GET", "/api/v1/stats/overview")
 
+    async def async_get_days(self, start: date, end: date) -> list[dict[str, Any]]:
+        """Fetch the logged days between two dates, inclusive (read scope)."""
+        result = await self._request(
+            "GET",
+            "/api/v1/days",
+            params={"from": start.isoformat(), "to": end.isoformat()},
+        )
+        return result if isinstance(result, list) else []
+
+    async def async_set_period(
+        self, day: date, is_period: bool, flow: str | None = None
+    ) -> dict[str, Any]:
+        """Set or clear the period flag (and flow) on one day (period scope).
+
+        Only the period fields are sent, so mood, notes, symptoms and the rest
+        of the day keep their stored values.
+        """
+        body: dict[str, Any] = {"is_period": is_period}
+        if is_period and flow:
+            body["flow"] = flow
+        return await self._request("PATCH", f"/api/v1/days/{day.isoformat()}", json=body)
+
+    async def async_mark_cycle_start(
+        self, day: date, *, replace_existing: bool = False, mark_uncertain: bool = False
+    ) -> None:
+        """Mark a day as the first day of a new cycle (period scope)."""
+        await self._request(
+            "POST",
+            f"/api/v1/days/{day.isoformat()}/cycle-start",
+            data={
+                "replace_existing": "true" if replace_existing else "false",
+                "mark_uncertain": "true" if mark_uncertain else "false",
+            },
+        )
+
     async def async_test_connection(self) -> None:
         """Used by the config flow to validate the key before saving."""
         await self.async_get_stats_overview()
+
+
+async def _error_key(resp: aiohttp.ClientResponse) -> str | None:
+    """The stable error key from Ovumcy's JSON error envelope, if any."""
+    try:
+        body = await resp.json(content_type=None)
+    except (ValueError, aiohttp.ContentTypeError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    detail = body.get("error_detail")
+    if isinstance(detail, dict) and detail.get("key"):
+        return str(detail["key"])
+    error = body.get("error")
+    return str(error) if error else None

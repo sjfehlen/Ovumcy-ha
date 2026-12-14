@@ -1,0 +1,55 @@
+"""HTTP layer: request shapes and error mapping."""
+from datetime import date
+
+import pytest
+
+from custom_components.ovumcy.api import (
+    OvumcyAuthError,
+    OvumcyClient,
+    OvumcyConflictError,
+    OvumcyScopeError,
+)
+
+BASE = "http://ovumcy.test"
+
+
+@pytest.fixture
+async def api(hass, aioclient_mock):
+    return OvumcyClient(aioclient_mock.create_session(hass.loop), BASE, "ovk_x")
+
+
+async def test_get_days(api, aioclient_mock):
+    aioclient_mock.get(f"{BASE}/api/v1/days?from=2026-01-01&to=2026-02-01", json=[{"date": "2026-01-02"}])
+    assert await api.async_get_days(date(2026, 1, 1), date(2026, 2, 1)) == [{"date": "2026-01-02"}]
+    headers = aioclient_mock.mock_calls[0][3]
+    assert headers["Authorization"] == "Bearer ovk_x"
+
+
+async def test_set_period_sends_only_period_fields(api, aioclient_mock):
+    aioclient_mock.patch(f"{BASE}/api/v1/days/2026-12-14", json={})
+    await api.async_set_period(date(2026, 12, 14), True, "light")
+    assert aioclient_mock.mock_calls[0][2] == {"is_period": True, "flow": "light"}
+    await api.async_set_period(date(2026, 12, 14), False, "light")
+    assert aioclient_mock.mock_calls[1][2] == {"is_period": False}
+
+
+async def test_cycle_start_form(api, aioclient_mock):
+    aioclient_mock.post(f"{BASE}/api/v1/days/2026-12-14/cycle-start", json={"ok": True})
+    await api.async_mark_cycle_start(date(2026, 12, 14), mark_uncertain=True)
+    assert aioclient_mock.mock_calls[0][2] == {"replace_existing": "false", "mark_uncertain": "true"}
+
+
+@pytest.mark.parametrize(
+    ("status", "exc"),
+    [(401, OvumcyAuthError), (403, OvumcyScopeError), (409, OvumcyConflictError)],
+)
+async def test_error_mapping(api, aioclient_mock, status, exc):
+    aioclient_mock.patch(
+        f"{BASE}/api/v1/days/2026-12-14",
+        status=status,
+        json={"error": "x", "error_detail": {"key": "cycle start replace required"}},
+    )
+    with pytest.raises(exc) as err:
+        await api.async_set_period(date(2026, 12, 14), True)
+    if status != 401:
+        assert err.value.key == "cycle start replace required"
