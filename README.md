@@ -2,16 +2,12 @@
 
 # HearthCycle for Home Assistant
 
-Custom integration (installable from the Home Assistant Marketplace) for **HearthCycle**, a self-hosted menstrual cycle tracker
-split from [Ovumcy](https://github.com/ovumcy/ovumcy-web). It exposes cycle day, phase, fertility
-status, and predicted period/ovulation dates as sensors, and adds a **HearthCycle** sidebar panel
-(Today, Calendar, Insights) that can also log period days.
+Custom integration (installable from the Home Assistant Marketplace) for **HearthCycle**, a
+self-hosted menstrual cycle tracker. It exposes cycle day, phase, fertility status, and predicted
+period/ovulation dates as sensors, and adds a **HearthCycle** sidebar panel (Today, Calendar,
+Insights) that can also log period days.
 
 > [!WARNING]
-> **Needs HearthCycle (or an HearthCycle build with API keys).** The integration authenticates with a
-> per-account API key. HearthCycle has them; upstream `ovumcy/ovumcy-web` does not, so it will not
-> connect to a stock Ovumcy install.
->
 > **Not medical advice, and not contraception.** The phases, fertility status and predicted dates
 > it shows are estimates calculated by HearthCycle from the data entered. They can be wrong, and
 > must not be used to avoid or achieve pregnancy, to diagnose anything, or to make medical
@@ -23,20 +19,11 @@ status, and predicted period/ovulation dates as sensors, and adds a **HearthCycl
 >
 > Provided as is, with no warranty.
 
-> [!NOTE]
-> **Coming from the Ovumcy integration (`ovumcy`, 0.4.x and earlier)?** This is the same project
-> under a new name and a new domain, `hearthcycle`. Home Assistant treats it as a new integration:
-> remove the old Ovumcy entry, add HearthCycle with your API key, and the entities come back as
-> `sensor.hearthcycle_*` (history starts fresh).
-
 ## Auth model — read this first
 
 The integration authenticates with a **per-account API key**, sent as `Authorization: Bearer <key>`.
 There is no login, no session cookie and no stored password. You create the key in HearthCycle under
 **Settings → API key**, choose a scope, and paste it into Home Assistant; it is shown only once.
-
-**This needs a build that supports API keys**: HearthCycle does. Upstream `ovumcy/ovumcy-web`
-has no API keys, so on a stock Ovumcy install this integration cannot sign in.
 
 - **Scope:** a **read-only** key is enough for the sensors and for viewing the panel. To log
   period days from the panel, use a **period** key: it can also set or clear the period flag
@@ -112,7 +99,6 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
 
 Updates arrive through the Marketplace like any other repository: download the new version, then
 restart Home Assistant.
-
 
 1. Settings → **Marketplace** → ⋮ → Custom repositories → add
    `https://github.com/sjfehlen/hearthcycle-ha`, type **Integration**

@@ -1,7 +1,6 @@
 """Thin async client for the HearthCycle API, authenticated with a per-account API key.
 
-HearthCycle (a split of Ovumcy, with the same API and per-account API keys)
-accepts `Authorization: Bearer <key>` on a short list of endpoints. A
+HearthCycle accepts `Authorization: Bearer <key>` on a short list of endpoints. A
 `read` key reaches the reads; a `period` key also logs period days. There
 is no login, no session cookie and no CSRF token: every request names the key
 and is authorised by it alone. A key is created in HearthCycle under
