@@ -2,7 +2,7 @@
 
 # HearthCycle for Home Assistant
 
-Custom integration (HACS-installable) for **HearthCycle**, a self-hosted menstrual cycle tracker
+Custom integration (installable from the Home Assistant Marketplace) for **HearthCycle**, a self-hosted menstrual cycle tracker
 split from [Ovumcy](https://github.com/ovumcy/ovumcy-web). It exposes cycle day, phase, fertility
 status, and predicted period/ovulation dates as sensors, and adds a **HearthCycle** sidebar panel
 (Today, Calendar, Insights) that can also log period days.
@@ -110,8 +110,16 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
 
 ## Installation
 
-1. HACS → Integrations → ⋮ → Custom repositories → add this repo URL, category "Integration"
-2. Install "HearthCycle", restart Home Assistant
+Updates arrive through the Marketplace like any other repository: download the new version, then
+restart Home Assistant.
+
+
+1. Settings → **Marketplace** → ⋮ → Custom repositories → add
+   `https://github.com/sjfehlen/hearthcycle-ha`, type **Integration**
+2. Find "HearthCycle" in the Marketplace, download it, and restart Home Assistant
+
+   > On Home Assistant before 2026.11, the Marketplace is the HACS add-on: the same steps work
+   > under HACS → ⋮ → Custom repositories.
 3. In HearthCycle: Settings → API key → choose **Read only** → Generate, and copy the key
 4. Settings → Devices & Services → Add Integration → "HearthCycle"; give the account a name (e.g.
    `Sam`, which makes entities like `sensor.hearthcycle_sam_current_cycle_day`), enter your instance's base URL
