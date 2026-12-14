@@ -1,6 +1,6 @@
-// Ovumcy panel for Home Assistant.
-// Data comes from the integration's websocket feed (ovumcy/subscribe); period
-// days are logged with ovumcy/set_period and ovumcy/cycle_start, which need a
+// HearthCycle panel for Home Assistant.
+// Data comes from the integration's websocket feed (hearthcycle/subscribe); period
+// days are logged with hearthcycle/set_period and hearthcycle/cycle_start, which need a
 // "period"-scope API key. Only period fields ever reach this panel.
 import {
   LitElement,
@@ -10,7 +10,7 @@ import {
   nothing,
 } from "https://unpkg.com/lit@2.0.0/index.js?module";
 
-const DOMAIN = "ovumcy";
+const DOMAIN = "hearthcycle";
 
 const FLOWS = [
   ["spotting", "Spotting"],
@@ -28,11 +28,11 @@ const PHASES = {
   unknown: ["Phase unknown", "mdi:help-circle-outline"],
 };
 
-const ACCOUNT_KEY = "ovumcy.account";
+const ACCOUNT_KEY = "hearthcycle.account";
 const DAY_MS = 86400000;
 
 // ------------------------------------------------------------------ dates
-// Ovumcy days are calendar days: keep them as local midnight, never UTC.
+// HearthCycle days are calendar days: keep them as local midnight, never UTC.
 const parseDay = (iso) => {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -43,7 +43,7 @@ const isoDay = (date) =>
 const addDays = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n);
 const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / DAY_MS);
 
-class OvumcyPanel extends LitElement {
+class HearthCyclePanel extends LitElement {
   static get properties() {
     return {
       hass: { attribute: false },
@@ -116,9 +116,9 @@ class OvumcyPanel extends LitElement {
     } catch (err) {
       this._error =
         err?.code === "unauthorized"
-          ? "This Ovumcy account isn't shared with you."
-          : "Couldn't load Ovumcy. Make sure the integration is set up and Home Assistant has been restarted after updating.";
-      console.error("ovumcy subscribe failed", err);
+          ? "This HearthCycle account isn't shared with you."
+          : "Couldn't load HearthCycle. Make sure the integration is set up and Home Assistant has been restarted after updating.";
+      console.error("hearthcycle subscribe failed", err);
     }
   }
 
@@ -223,7 +223,7 @@ class OvumcyPanel extends LitElement {
   _errorText(err) {
     if (err?.code === "read_only")
       return "This API key is read-only. Use a 'period' key to log from here.";
-    return `Ovumcy didn't accept that: ${err?.message || err}`;
+    return `HearthCycle didn't accept that: ${err?.message || err}`;
   }
 
   // Restore a day to how it was before an edit
@@ -298,7 +298,7 @@ class OvumcyPanel extends LitElement {
         this._dialog = {
           type: "confirm",
           title: "Very close to the last cycle",
-          text: "Ovumcy thinks this is too soon after the previous cycle start. You can still start a cycle here and mark it as uncertain, so predictions weigh it less.",
+          text: "HearthCycle thinks this is too soon after the previous cycle start. You can still start a cycle here and mark it as uncertain, so predictions weigh it less.",
           action: "Start as uncertain",
           run: () => this._startCycle(iso, flow, { ...extra, mark_uncertain: true }),
         };
@@ -344,7 +344,7 @@ class OvumcyPanel extends LitElement {
                 ? this._renderCalendar()
                 : this._renderInsights()}
                 <p class="disclaimer">
-                  Estimates calculated by Ovumcy from the data entered. Not medical advice, and not a method of contraception.
+                  Estimates calculated by HearthCycle from the data entered. Not medical advice, and not a method of contraception.
                 </p>`}
         </main>
         ${this._renderDialog()} ${this._renderToast()}
@@ -400,14 +400,14 @@ class OvumcyPanel extends LitElement {
     if (this._data?.hidden) {
       return html`<div class="empty card">
         <ha-icon icon="mdi:lock-outline"></ha-icon>
-        <h2>No Ovumcy account is shared with you</h2>
-        <p>An admin can add you under Settings → Devices & services → Ovumcy → Configure, on each account you should see.</p>
+        <h2>No HearthCycle account is shared with you</h2>
+        <p>An admin can add you under Settings → Devices & services → HearthCycle → Configure, on each account you should see.</p>
       </div>`;
     }
     return html`<div class="empty card">
       <ha-icon icon="mdi:puzzle-outline"></ha-icon>
-      <h2>Ovumcy isn't connected</h2>
-      <p>Add or repair the Ovumcy integration under Settings → Devices & services, then come back here.</p>
+      <h2>HearthCycle isn't connected</h2>
+      <p>Add or repair the HearthCycle integration under Settings → Devices & services, then come back here.</p>
     </div>`;
   }
 
@@ -417,8 +417,8 @@ class OvumcyPanel extends LitElement {
       <ha-icon icon="mdi:lock-outline"></ha-icon>
       <div>
         <strong>Viewing only.</strong> This API key is read-only, so period days can't be logged from here.
-        In Ovumcy, generate a key with the <em>period</em> scope (Settings → API key), then open
-        <a href="/config/integrations/integration/ovumcy">the Ovumcy integration</a> → ⋮ → Reconfigure and paste it.
+        In HearthCycle, generate a key with the <em>period</em> scope (Settings → API key), then open
+        <a href="/config/integrations/integration/hearthcycle">the HearthCycle integration</a> → ⋮ → Reconfigure and paste it.
       </div>
     </div>`;
   }
@@ -432,7 +432,7 @@ class OvumcyPanel extends LitElement {
     const fertility = ov.current_fertility;
     const notices = [];
     if (ov.cycle_data_stale)
-      notices.push("Your cycle is running longer than usual, so Ovumcy is holding back predictions until a new period is logged.");
+      notices.push("Your cycle is running longer than usual, so HearthCycle is holding back predictions until a new period is logged.");
     if (ov.pregnancy_paused) notices.push("Predictions are paused for pregnancy.");
 
     return html`
@@ -1595,6 +1595,6 @@ class OvumcyPanel extends LitElement {
   }
 }
 
-if (!customElements.get("ovumcy-panel")) {
-  customElements.define("ovumcy-panel", OvumcyPanel);
+if (!customElements.get("hearthcycle-panel")) {
+  customElements.define("hearthcycle-panel", HearthCyclePanel);
 }

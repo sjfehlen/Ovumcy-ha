@@ -1,4 +1,4 @@
-"""Fixtures for Ovumcy tests."""
+"""Fixtures for HearthCycle tests."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ovumcy.const import CONF_API_KEY, CONF_BASE_URL, DOMAIN
+from custom_components.hearthcycle.const import CONF_API_KEY, CONF_BASE_URL, DOMAIN
 
 OVERVIEW = {
     "current_cycle_day": 2,
@@ -50,8 +50,8 @@ def fake_frontend(hass):
         hass.data.get("frontend_panels", {}).pop(path)
 
     with (
-        patch("custom_components.ovumcy.panel.panel_custom.async_register_panel", side_effect=register),
-        patch("custom_components.ovumcy.panel.frontend.async_remove_panel", side_effect=remove),
+        patch("custom_components.hearthcycle.panel.panel_custom.async_register_panel", side_effect=register),
+        patch("custom_components.hearthcycle.panel.frontend.async_remove_panel", side_effect=remove),
     ):
         yield
 
@@ -60,8 +60,8 @@ def fake_frontend(hass):
 def entry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
-        version=2,
-        title="Ovumcy (10.5.1.57)",
+        version=1,
+        title="HearthCycle (10.5.1.57)",
         data={CONF_BASE_URL: "http://10.5.1.57:30463", CONF_API_KEY: "ovk_test"},
         unique_id="http://10.5.1.57:30463::abc",
     )
@@ -72,7 +72,7 @@ def entry(hass):
 @pytest.fixture
 def client():
     """Patch the API client methods used at runtime."""
-    base = "custom_components.ovumcy.api.OvumcyClient"
+    base = "custom_components.hearthcycle.api.HearthCycleClient"
     with (
         patch(f"{base}.async_get_stats_overview", AsyncMock(return_value=dict(OVERVIEW))) as overview,
         patch(f"{base}.async_get_days", AsyncMock(return_value=list(DAYS))) as days,

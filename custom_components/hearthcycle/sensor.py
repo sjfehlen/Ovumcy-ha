@@ -1,4 +1,4 @@
-"""Sensor entities for Ovumcy, backed by /api/v1/stats/overview."""
+"""Sensor entities for HearthCycle, backed by /api/v1/stats/overview."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -15,13 +15,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_BASE_URL, DOMAIN
-from .coordinator import OvumcyDataUpdateCoordinator
+from .coordinator import HearthCycleDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def _as_date(value: Any) -> date | None:
-    """Ovumcy sends dates as ISO strings; a date sensor needs a real date."""
+    """HearthCycle sends dates as ISO strings; a date sensor needs a real date."""
     if not value:
         return None
     try:
@@ -31,18 +31,18 @@ def _as_date(value: Any) -> date | None:
 
 
 @dataclass(frozen=True, kw_only=True)
-class OvumcySensorEntityDescription(SensorEntityDescription):
+class HearthCycleSensorEntityDescription(SensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], Any]
 
 
-SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
-    OvumcySensorEntityDescription(
+SENSOR_DESCRIPTIONS: tuple[HearthCycleSensorEntityDescription, ...] = (
+    HearthCycleSensorEntityDescription(
         key="current_cycle_day",
         translation_key="current_cycle_day",
         icon="mdi:calendar-clock",
         value_fn=lambda d: d.get("current_cycle_day"),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="current_phase",
         translation_key="current_phase",
         icon="mdi:progress-clock",
@@ -50,7 +50,7 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
         options=["menstrual", "follicular", "ovulation", "luteal", "unknown"],
         value_fn=lambda d: d.get("current_phase"),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="current_fertility",
         translation_key="current_fertility",
         icon="mdi:egg",
@@ -58,21 +58,21 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
         options=["fertile", "outside_estimated_window", "unknown"],
         value_fn=lambda d: d.get("current_fertility"),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="next_period_start",
         translation_key="next_period_start",
         icon="mdi:calendar-arrow-right",
         device_class="date",
         value_fn=lambda d: _as_date(d.get("next_period_start")),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="ovulation_date",
         translation_key="ovulation_date",
         icon="mdi:calendar-star",
         device_class="date",
         value_fn=lambda d: _as_date(d.get("ovulation_date")),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="fertility_window_start",
         translation_key="fertility_window_start",
         icon="mdi:calendar-start",
@@ -80,7 +80,7 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda d: _as_date(d.get("fertility_window_start")),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="fertility_window_end",
         translation_key="fertility_window_end",
         icon="mdi:calendar-end",
@@ -88,7 +88,7 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda d: _as_date(d.get("fertility_window_end")),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="average_cycle_length",
         translation_key="average_cycle_length",
         icon="mdi:chart-bell-curve",
@@ -97,7 +97,7 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda d: d.get("average_cycle_length"),
     ),
-    OvumcySensorEntityDescription(
+    HearthCycleSensorEntityDescription(
         key="luteal_phase",
         translation_key="luteal_phase",
         icon="mdi:calendar-minus",
@@ -111,26 +111,26 @@ SENSOR_DESCRIPTIONS: tuple[OvumcySensorEntityDescription, ...] = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: OvumcyDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
+    coordinator: HearthCycleDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
         "coordinator"
     ]
     async_add_entities(
-        OvumcySensor(coordinator, entry, description)
+        HearthCycleSensor(coordinator, entry, description)
         for description in SENSOR_DESCRIPTIONS
     )
 
 
-class OvumcySensor(CoordinatorEntity[OvumcyDataUpdateCoordinator], SensorEntity):
+class HearthCycleSensor(CoordinatorEntity[HearthCycleDataUpdateCoordinator], SensorEntity):
     """A single stats field from /api/v1/stats/overview."""
 
-    entity_description: OvumcySensorEntityDescription
+    entity_description: HearthCycleSensorEntityDescription
     _attr_has_entity_name = True
 
     def __init__(
         self,
-        coordinator: OvumcyDataUpdateCoordinator,
+        coordinator: HearthCycleDataUpdateCoordinator,
         entry: ConfigEntry,
-        description: OvumcySensorEntityDescription,
+        description: HearthCycleSensorEntityDescription,
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
@@ -138,7 +138,7 @@ class OvumcySensor(CoordinatorEntity[OvumcyDataUpdateCoordinator], SensorEntity)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Ovumcy",
+            manufacturer="HearthCycle",
             configuration_url=entry.data.get(CONF_BASE_URL),
         )
 
@@ -148,9 +148,9 @@ class OvumcySensor(CoordinatorEntity[OvumcyDataUpdateCoordinator], SensorEntity)
         value = self.entity_description.value_fn(overview)
         options = self.entity_description.options
         if options is not None and value not in options:
-            # A value this version doesn't know (a newer Ovumcy) reads as
+            # A value this version doesn't know (a newer HearthCycle) reads as
             # unknown instead of making Home Assistant drop the entity.
             if value is not None:
-                _LOGGER.debug("Unexpected %s value from Ovumcy: %r", self.entity_description.key, value)
+                _LOGGER.debug("Unexpected %s value from HearthCycle: %r", self.entity_description.key, value)
             return None
         return value

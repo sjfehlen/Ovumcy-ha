@@ -1,4 +1,4 @@
-"""Sidebar panel for the Ovumcy integration."""
+"""Sidebar panel for the HearthCycle integration."""
 from __future__ import annotations
 
 import contextlib
@@ -15,7 +15,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 PANEL_URL = f"/api/{DOMAIN}"
-PANEL_TITLE = "Ovumcy"
+PANEL_TITLE = "HearthCycle"
 PANEL_ICON = "mdi:water-outline"
 STATIC_REGISTERED = f"{DOMAIN}_static"
 
@@ -45,10 +45,10 @@ async def async_register_panel(hass: HomeAssistant, require_admin: bool) -> None
     await panel_custom.async_register_panel(
         hass=hass,
         frontend_url_path=DOMAIN,
-        webcomponent_name="ovumcy-panel",
+        webcomponent_name="hearthcycle-panel",
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_URL}/static/ovumcy-panel.js?v={version}",
+        module_url=f"{PANEL_URL}/static/hearthcycle-panel.js?v={version}",
         embed_iframe=False,
         trust_external=False,
         require_admin=require_admin,

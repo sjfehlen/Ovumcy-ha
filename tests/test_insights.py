@@ -1,7 +1,7 @@
 """Pure cycle math."""
 from datetime import date
 
-from custom_components.ovumcy.insights import cycles, period_days, predicted_period, summary
+from custom_components.hearthcycle.insights import cycles, period_days, predicted_period, summary
 
 from .conftest import DAYS
 

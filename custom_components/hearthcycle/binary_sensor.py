@@ -1,4 +1,4 @@
-"""Binary sensor entities for Ovumcy."""
+"""Binary sensor entities for HearthCycle."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -17,24 +17,24 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_BASE_URL, DOMAIN
-from .coordinator import OvumcyDataUpdateCoordinator
+from .coordinator import HearthCycleDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, kw_only=True)
-class OvumcyBinarySensorEntityDescription(BinarySensorEntityDescription):
+class HearthCycleBinarySensorEntityDescription(BinarySensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], bool | None]
 
 
-BINARY_SENSOR_DESCRIPTIONS: tuple[OvumcyBinarySensorEntityDescription, ...] = (
-    OvumcyBinarySensorEntityDescription(
+BINARY_SENSOR_DESCRIPTIONS: tuple[HearthCycleBinarySensorEntityDescription, ...] = (
+    HearthCycleBinarySensorEntityDescription(
         key="period_active",
         translation_key="period_active",
         icon="mdi:water",
         value_fn=lambda d: d.get("current_phase") == "menstrual",
     ),
-    OvumcyBinarySensorEntityDescription(
+    HearthCycleBinarySensorEntityDescription(
         key="ovulation_confirmed",
         translation_key="ovulation_confirmed",
         icon="mdi:check-circle",
@@ -47,26 +47,26 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[OvumcyBinarySensorEntityDescription, ...] = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: OvumcyDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
+    coordinator: HearthCycleDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id][
         "coordinator"
     ]
     async_add_entities(
-        OvumcyBinarySensor(coordinator, entry, description)
+        HearthCycleBinarySensor(coordinator, entry, description)
         for description in BINARY_SENSOR_DESCRIPTIONS
     )
 
 
-class OvumcyBinarySensor(
-    CoordinatorEntity[OvumcyDataUpdateCoordinator], BinarySensorEntity
+class HearthCycleBinarySensor(
+    CoordinatorEntity[HearthCycleDataUpdateCoordinator], BinarySensorEntity
 ):
-    entity_description: OvumcyBinarySensorEntityDescription
+    entity_description: HearthCycleBinarySensorEntityDescription
     _attr_has_entity_name = True
 
     def __init__(
         self,
-        coordinator: OvumcyDataUpdateCoordinator,
+        coordinator: HearthCycleDataUpdateCoordinator,
         entry: ConfigEntry,
-        description: OvumcyBinarySensorEntityDescription,
+        description: HearthCycleBinarySensorEntityDescription,
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
@@ -74,7 +74,7 @@ class OvumcyBinarySensor(
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Ovumcy",
+            manufacturer="HearthCycle",
             configuration_url=entry.data.get(CONF_BASE_URL),
         )
 

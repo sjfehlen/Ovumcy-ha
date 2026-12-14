@@ -1,6 +1,6 @@
-"""Constants for the Ovumcy integration."""
+"""Constants for the HearthCycle integration."""
 
-DOMAIN = "ovumcy"
+DOMAIN = "hearthcycle"
 
 CONF_BASE_URL = "base_url"
 CONF_API_KEY = "api_key"
@@ -17,5 +17,5 @@ HISTORY_DAYS = 730
 
 FLOWS = ("spotting", "light", "medium", "heavy")
 
-# Every Ovumcy API key starts with this fixed, non-secret prefix.
+# Every HearthCycle API key starts with this fixed, non-secret prefix.
 API_KEY_PREFIX = "ovk_"

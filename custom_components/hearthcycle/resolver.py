@@ -1,6 +1,6 @@
 """Pin a single hostname to a fixed IP, like `curl --resolve`.
 
-Ovumcy's COOKIE_SECURE=true means the auth cookie only survives over HTTPS,
+HearthCycle's COOKIE_SECURE=true means the auth cookie only survives over HTTPS,
 so simply talking to the bare LAN IP over plain HTTP isn't a real option —
 the session cookie wouldn't be stored/sent back. This resolver instead lets
 the request keep using the real hostname (correct Host header, correct SNI,

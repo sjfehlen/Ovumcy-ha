@@ -1,4 +1,4 @@
-"""Turn Ovumcy's day log into what the panel shows.
+"""Turn HearthCycle's day log into what the panel shows.
 
 Pure functions with no Home Assistant imports, so they are easy to test.
 Only the period fields of a day are kept: notes, mood, temperature, sex
@@ -53,7 +53,7 @@ def period_days(days: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def _cycle_starts(logged: dict[str, dict[str, Any]]) -> list[date]:
     """Cycle starts, oldest first.
 
-    Ovumcy's own cycle_start marks are authoritative. Only when none exist at
+    HearthCycle's own cycle_start marks are authoritative. Only when none exist at
     all is the first day of each run of period days used instead.
     """
     marked = sorted(date.fromisoformat(d) for d, v in logged.items() if v["start"])
@@ -114,7 +114,7 @@ def summary(cycle_list: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def predicted_period(overview: dict[str, Any]) -> list[str]:
-    """The days of the next predicted period, empty when Ovumcy withholds it."""
+    """The days of the next predicted period, empty when HearthCycle withholds it."""
     start = _day(overview.get("next_period_start"))
     if start is None:
         return []

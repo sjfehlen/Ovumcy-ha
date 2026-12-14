@@ -2,8 +2,8 @@
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.ovumcy.api import OvumcyScopeError
-from custom_components.ovumcy.const import DOMAIN
+from custom_components.hearthcycle.api import HearthCycleScopeError
+from custom_components.hearthcycle.const import DOMAIN
 
 
 def _state(hass, key):
@@ -46,7 +46,7 @@ async def _share(hass, entry, people):
 
 async def test_subscribe_sends_snapshot(hass, setup, hass_ws_client):
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "ovumcy/subscribe"})
+    await ws.send_json({"id": 1, "type": "hearthcycle/subscribe"})
     assert (await ws.receive_json())["success"]
     event = (await ws.receive_json())["event"]
     assert event["loaded"] is True
@@ -64,7 +64,7 @@ async def _result(ws, msg_id):
 
 
 async def _snapshot(ws, msg_id=1, **extra):
-    await ws.send_json({"id": msg_id, "type": "ovumcy/subscribe", **extra})
+    await ws.send_json({"id": msg_id, "type": "hearthcycle/subscribe", **extra})
     assert (await ws.receive_json())["success"]
     return (await ws.receive_json())["event"]
 
@@ -75,7 +75,7 @@ async def test_unshared_account_is_admins_only(
     ws = await hass_ws_client(hass, hass_read_only_access_token)
     event = await _snapshot(ws)
     assert event == {"loaded": False, "hidden": True}
-    await ws.send_json({"id": 2, "type": "ovumcy/set_period", "date": "2026-12-14", "is_period": False})
+    await ws.send_json({"id": 2, "type": "hearthcycle/set_period", "date": "2026-12-14", "is_period": False})
     assert (await ws.receive_json())["error"]["code"] == "unauthorized"
 
 
@@ -90,7 +90,7 @@ async def test_shared_with_people_only(
     ws = await hass_ws_client(hass, hass_read_only_access_token)
     event = await _snapshot(ws)
     assert event["loaded"] is True and event["entry_id"] == setup.entry_id
-    await ws.send_json({"id": 2, "type": "ovumcy/set_period", "date": "2026-12-14", "is_period": False})
+    await ws.send_json({"id": 2, "type": "hearthcycle/set_period", "date": "2026-12-14", "is_period": False})
     assert (await _result(ws, 2))["success"]
 
     # An admin who isn't listed does not
@@ -105,7 +105,7 @@ async def test_each_user_sees_only_their_accounts(
 
     hass.states.async_set("person.partner", "home", {"user_id": hass_read_only_user.id})
     other = MockConfigEntry(
-        domain=DOMAIN, version=2, title="Ovumcy (other)",
+        domain=DOMAIN, version=1, title="HearthCycle (other)",
         data={"base_url": "http://x", "api_key": "ovk_2"}, unique_id="other",
     )
     other.add_to_hass(hass)
@@ -121,7 +121,7 @@ async def test_each_user_sees_only_their_accounts(
     assert (await _snapshot(ws, 2, entry_id=setup.entry_id))["entry_id"] == other.entry_id
     # ...and writing to it is refused
     await ws.send_json(
-        {"id": 3, "type": "ovumcy/set_period", "entry_id": setup.entry_id, "date": "2026-12-14", "is_period": False}
+        {"id": 3, "type": "hearthcycle/set_period", "entry_id": setup.entry_id, "date": "2026-12-14", "is_period": False}
     )
     assert (await _result(ws, 3))["error"]["code"] == "unauthorized"
 
@@ -133,7 +133,7 @@ async def test_each_user_sees_only_their_accounts(
 async def test_set_period(hass, setup, client, hass_ws_client):
     ws = await hass_ws_client(hass)
     await ws.send_json(
-        {"id": 1, "type": "ovumcy/set_period", "date": "2026-12-14", "is_period": True, "flow": "light"}
+        {"id": 1, "type": "hearthcycle/set_period", "date": "2026-12-14", "is_period": True, "flow": "light"}
     )
     msg = await ws.receive_json()
     assert msg["success"], msg
@@ -143,7 +143,7 @@ async def test_set_period(hass, setup, client, hass_ws_client):
 
 async def test_cycle_start_also_sets_period(hass, setup, client, hass_ws_client):
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "ovumcy/cycle_start", "date": "2026-12-14", "flow": "medium"})
+    await ws.send_json({"id": 1, "type": "hearthcycle/cycle_start", "date": "2026-12-14", "flow": "medium"})
     msg = await ws.receive_json()
     assert msg["success"], msg
     assert client.cycle_start.await_count == 1
@@ -151,9 +151,9 @@ async def test_cycle_start_also_sets_period(hass, setup, client, hass_ws_client)
 
 
 async def test_read_only_key(hass, setup, client, hass_ws_client):
-    client.set_period.side_effect = OvumcyScopeError("forbidden", 403, "forbidden")
+    client.set_period.side_effect = HearthCycleScopeError("forbidden", 403, "forbidden")
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "ovumcy/set_period", "date": "2026-12-14", "is_period": False})
+    await ws.send_json({"id": 1, "type": "hearthcycle/set_period", "date": "2026-12-14", "is_period": False})
     msg = await ws.receive_json()
     assert msg["error"]["code"] == "read_only"
     assert hass.data[DOMAIN][setup.entry_id]["coordinator"].can_write is False
@@ -164,7 +164,7 @@ async def test_reconfigure_replaces_key(hass, setup, client):
 
     result = await setup.start_reconfigure_flow(hass)
     assert result["step_id"] == "reconfigure"
-    with patch("custom_components.ovumcy.api.OvumcyClient.async_test_connection", AsyncMock()):
+    with patch("custom_components.hearthcycle.api.HearthCycleClient.async_test_connection", AsyncMock()):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"api_key": "ovk_period"}
         )

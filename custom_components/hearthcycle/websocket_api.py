@@ -1,8 +1,8 @@
-"""Websocket API that feeds the Ovumcy panel.
+"""Websocket API that feeds the HearthCycle panel.
 
 The panel subscribes once and receives a full snapshot every time the
-coordinator updates. Writes go through ovumcy/set_period and
-ovumcy/cycle_start, which need a period-scope key.
+coordinator updates. Writes go through hearthcycle/set_period and
+hearthcycle/cycle_start, which need a period-scope key.
 
 Each account (config entry) lists the Home Assistant people who can see it;
 an empty list means admins only. Every command here checks that list, not
@@ -27,7 +27,7 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.util import dt as dt_util
 
-from .api import OvumcyApiError, OvumcyAuthError, OvumcyConflictError, OvumcyScopeError
+from .api import HearthCycleApiError, HearthCycleAuthError, HearthCycleConflictError, HearthCycleScopeError
 from .const import CONF_PEOPLE, DOMAIN, FLOWS
 from .insights import cycles, predicted_period, summary
 
@@ -47,7 +47,7 @@ def people(entry: ConfigEntry) -> list[str]:
 
 
 def can_see(hass: HomeAssistant, entry: ConfigEntry, user) -> bool:
-    """Whether this Home Assistant user may see this Ovumcy account."""
+    """Whether this Home Assistant user may see this HearthCycle account."""
     allowed = people(entry)
     if not allowed:
         return user.is_admin
@@ -81,9 +81,9 @@ def _coordinator(hass: HomeAssistant, entry: ConfigEntry):
 
 
 def snapshot(hass: HomeAssistant, entry: ConfigEntry | None, user) -> dict[str, Any]:
-    """Everything the panel shows for one Ovumcy account."""
+    """Everything the panel shows for one HearthCycle account."""
     if entry is None:
-        # Ovumcy is set up, but no account is shared with this user.
+        # HearthCycle is set up, but no account is shared with this user.
         return {"loaded": False, "hidden": bool(_entries(hass))}
     coordinator = _coordinator(hass, entry)
     if coordinator is None or coordinator.data is None:
@@ -159,36 +159,36 @@ async def _write(hass, connection, msg, action) -> None:
     entry = _pick_entry(hass, msg.get("entry_id"), connection.user)
     if entry is None or (msg.get("entry_id") and entry.entry_id != msg["entry_id"]):
         connection.send_error(
-            msg["id"], websocket_api.ERR_UNAUTHORIZED, "This Ovumcy account isn't shared with you"
+            msg["id"], websocket_api.ERR_UNAUTHORIZED, "This HearthCycle account isn't shared with you"
         )
         return
     coordinator = _coordinator(hass, entry)
     if coordinator is None:
-        connection.send_error(msg["id"], ERR_UNAVAILABLE, "Ovumcy isn't loaded")
+        connection.send_error(msg["id"], ERR_UNAVAILABLE, "HearthCycle isn't loaded")
         return
     try:
         await action(coordinator.client)
-    except OvumcyScopeError:
+    except HearthCycleScopeError:
         coordinator.can_write = False
         connection.send_error(
             msg["id"],
             ERR_READ_ONLY,
-            "This API key is read-only. Generate a 'period' key in Ovumcy and enter it under the integration's Reconfigure.",
+            "This API key is read-only. Generate a 'period' key in HearthCycle and enter it under the integration's Reconfigure.",
         )
         _notify(hass)
         return
-    except OvumcyConflictError as err:
+    except HearthCycleConflictError as err:
         connection.send_error(msg["id"], ERR_CONFLICT, err.key or str(err))
         return
-    except OvumcyAuthError:
-        connection.send_error(msg["id"], ERR_UNAVAILABLE, "Ovumcy rejected the API key")
+    except HearthCycleAuthError:
+        connection.send_error(msg["id"], ERR_UNAVAILABLE, "HearthCycle rejected the API key")
         entry.async_start_reauth(hass)
         return
-    except OvumcyApiError as err:
+    except HearthCycleApiError as err:
         connection.send_error(msg["id"], ERR_REFUSED, err.key or str(err))
         return
     except aiohttp.ClientError as err:
-        connection.send_error(msg["id"], ERR_UNAVAILABLE, f"Could not reach Ovumcy: {err}")
+        connection.send_error(msg["id"], ERR_UNAVAILABLE, f"Could not reach HearthCycle: {err}")
         return
     coordinator.can_write = True
     await coordinator.async_refresh()

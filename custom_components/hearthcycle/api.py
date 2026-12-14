@@ -1,13 +1,13 @@
-"""Thin async client for the Ovumcy API, authenticated with a per-account API key.
+"""Thin async client for the HearthCycle API, authenticated with a per-account API key.
 
-Ovumcy (the sjfehlen fork, and any build that includes per-account API keys)
+HearthCycle (a split of Ovumcy, with the same API and per-account API keys)
 accepts `Authorization: Bearer <key>` on a short list of endpoints. A
 `read` key reaches the reads; a `period` key also logs period days. There
 is no login, no session cookie and no CSRF token: every request names the key
-and is authorised by it alone. A key is created in Ovumcy under
+and is authorised by it alone. A key is created in HearthCycle under
 Settings → API key and is shown once.
 
-Endpoints referenced (see docs/openapi.yaml in the Ovumcy fork):
+Endpoints referenced (see docs/openapi.yaml in HearthCycle):
   GET   /api/v1/stats/overview             - cycle day/phase/predictions (read)
   GET   /api/v1/days?from=&to=             - logged days in a range (read)
   PATCH /api/v1/days/{date}                - period flag and flow only (period)
@@ -53,15 +53,15 @@ def looks_like_api_key(value: str) -> bool:
     return value.startswith(API_KEY_PREFIX) and len(value) > len(API_KEY_PREFIX)
 
 
-class OvumcyAuthError(Exception):
+class HearthCycleAuthError(Exception):
     """Raised when the key is rejected (revoked, replaced, or never valid)."""
 
 
-class OvumcyApiError(Exception):
-    """Raised for any other non-2xx response from the Ovumcy API.
+class HearthCycleApiError(Exception):
+    """Raised for any other non-2xx response from the HearthCycle API.
 
     ``status`` is the HTTP status and ``key`` the stable error key from
-    Ovumcy's error envelope, when it sent one.
+    HearthCycle's error envelope, when it sent one.
     """
 
     def __init__(self, message: str, status: int | None = None, key: str | None = None) -> None:
@@ -70,16 +70,16 @@ class OvumcyApiError(Exception):
         self.key = key
 
 
-class OvumcyScopeError(OvumcyApiError):
+class HearthCycleScopeError(HearthCycleApiError):
     """A write was refused because the key is read-only (or onboarding is unfinished)."""
 
 
-class OvumcyConflictError(OvumcyApiError):
+class HearthCycleConflictError(HearthCycleApiError):
     """The day already holds data that the write would overwrite (409)."""
 
 
-class OvumcyClient:
-    """API-key client for a single Ovumcy account."""
+class HearthCycleClient:
+    """API-key client for a single HearthCycle account."""
 
     def __init__(self, session: aiohttp.ClientSession, base_url: str, api_key: str) -> None:
         self._session = session
@@ -108,22 +108,22 @@ class OvumcyClient:
             data=data,
         ) as resp:
             if resp.status == 401:
-                # Ovumcy answers an unknown, revoked and malformed key identically.
-                raise OvumcyAuthError("the API key was rejected (revoked, replaced or invalid)")
+                # HearthCycle answers an unknown, revoked and malformed key identically.
+                raise HearthCycleAuthError("the API key was rejected (revoked, replaced or invalid)")
             if resp.status >= 400:
                 key = await _error_key(resp)
                 if resp.status == 403:
                     # A key reaches only the routes its scope allows: on a write
                     # this means the key is read-only.
-                    raise OvumcyScopeError(
-                        f"Ovumcy refused the request: {key or 'forbidden'}", 403, key
+                    raise HearthCycleScopeError(
+                        f"HearthCycle refused the request: {key or 'forbidden'}", 403, key
                     )
                 if resp.status == 409:
-                    raise OvumcyConflictError(
-                        f"Ovumcy reported a conflict: {key or 'conflict'}", 409, key
+                    raise HearthCycleConflictError(
+                        f"HearthCycle reported a conflict: {key or 'conflict'}", 409, key
                     )
-                raise OvumcyApiError(
-                    f"Ovumcy answered {resp.status}: {key or resp.reason}", resp.status, key
+                raise HearthCycleApiError(
+                    f"HearthCycle answered {resp.status}: {key or resp.reason}", resp.status, key
                 )
             return await resp.json(content_type=None)
 
@@ -172,7 +172,7 @@ class OvumcyClient:
 
 
 async def _error_key(resp: aiohttp.ClientResponse) -> str | None:
-    """The stable error key from Ovumcy's JSON error envelope, if any."""
+    """The stable error key from HearthCycle's JSON error envelope, if any."""
     try:
         body = await resp.json(content_type=None)
     except (ValueError, aiohttp.ContentTypeError):

@@ -1,54 +1,56 @@
-# Ovumcy for Home Assistant
+<img src="docs/icon.svg" alt="" width="96" align="right">
 
-Custom integration (HACS-installable) for [Ovumcy](https://github.com/ovumcy/ovumcy-web), a
-self-hosted menstrual cycle tracker. Exposes cycle day, phase, fertility status, and predicted
-period/ovulation dates as sensors, and adds an **Ovumcy** sidebar panel (Today, Calendar,
-Insights) that can also log period days.
+# HearthCycle for Home Assistant
+
+Custom integration (HACS-installable) for **HearthCycle**, a self-hosted menstrual cycle tracker
+split from [Ovumcy](https://github.com/ovumcy/ovumcy-web). It exposes cycle day, phase, fertility
+status, and predicted period/ovulation dates as sensors, and adds a **HearthCycle** sidebar panel
+(Today, Calendar, Insights) that can also log period days.
 
 > [!WARNING]
-> **Disclaimer.** This is an unofficial, community-built integration. It is not made, endorsed or
-> supported by the Ovumcy project. It is provided as is, with no warranty.
->
-> **Works only with a fork, for now.** It authenticates with a per-account API key, which stock
-> Ovumcy does not have. It currently works only with the
-> [sjfehlen/ovumcy-web](https://github.com/sjfehlen/ovumcy-web) fork, which adds API keys. It will
-> not connect to upstream `ovumcy/ovumcy-web`.
+> **Needs HearthCycle (or an HearthCycle build with API keys).** The integration authenticates with a
+> per-account API key. HearthCycle has them; upstream `ovumcy/ovumcy-web` does not, so it will not
+> connect to a stock Ovumcy install.
 >
 > **Not medical advice, and not contraception.** The phases, fertility status and predicted dates
-> it shows are estimates calculated by Ovumcy from the data entered. They can be wrong, and must
-> not be used to avoid or achieve pregnancy, to diagnose anything, or to make medical decisions.
-> Talk to a healthcare professional for any of those.
+> it shows are estimates calculated by HearthCycle from the data entered. They can be wrong, and
+> must not be used to avoid or achieve pregnancy, to diagnose anything, or to make medical
+> decisions. Talk to a healthcare professional for any of those.
 >
 > **Sensitive data.** The entities carry reproductive-health information. Anyone with access to
 > your Home Assistant (users, backups, voice assistants, dashboards, automations) may be able to
 > see it. See [This is reproductive-health data](#this-is-reproductive-health-data) below.
+>
+> Provided as is, with no warranty.
+
+> [!NOTE]
+> **Coming from the Ovumcy integration (`ovumcy`, 0.4.x and earlier)?** This is the same project
+> under a new name and a new domain, `hearthcycle`. Home Assistant treats it as a new integration:
+> remove the old Ovumcy entry, add HearthCycle with your API key, and the entities come back as
+> `sensor.hearthcycle_*` (history starts fresh).
 
 ## Auth model — read this first
 
 The integration authenticates with a **per-account API key**, sent as `Authorization: Bearer <key>`.
-There is no login, no session cookie and no stored password. You create the key in Ovumcy under
+There is no login, no session cookie and no stored password. You create the key in HearthCycle under
 **Settings → API key**, choose a scope, and paste it into Home Assistant; it is shown only once.
 
-**This needs an Ovumcy build that supports API keys** — the
-[sjfehlen/ovumcy-web](https://github.com/sjfehlen/ovumcy-web) fork. Upstream
-`ovumcy/ovumcy-web` has no API keys, so on a stock install this integration cannot sign in.
+**This needs a build that supports API keys**: HearthCycle does. Upstream `ovumcy/ovumcy-web`
+has no API keys, so on a stock Ovumcy install this integration cannot sign in.
 
 - **Scope:** a **read-only** key is enough for the sensors and for viewing the panel. To log
   period days from the panel, use a **period** key: it can also set or clear the period flag
   and flow on a day and mark a cycle start, and nothing else (no notes, symptoms or other data).
-  Switch keys any time with Settings → Devices & services → Ovumcy → ⋮ → **Reconfigure**.
-- **Revoking or replacing the key** in Ovumcy makes the next poll fail with "rejected", and Home
+  Switch keys any time with Settings → Devices & services → HearthCycle → ⋮ → **Reconfigure**.
+- **Revoking or replacing the key** in HearthCycle makes the next poll fail with "rejected", and Home
   Assistant then asks you for a new key (a "Re-authenticate" prompt
   under Settings → Devices & Services) instead of retrying forever.
 - **2FA and SSO accounts work**, because a key skips the sign-in step entirely.
 - **The key is stored in Home Assistant's config entry**, like any other token. Anyone who can read
   your HA config storage can read it, so treat HA backups accordingly.
 
-Upgrading from 0.1.x (email/password)? Your existing entry keeps its URL, drops the stored
-password, and asks for an API key on the next start — no need to delete and re-add it.
-
-If you'd rather not keep a token in Home Assistant, don't install this — use Ovumcy's built-in
-[webhook reminders](https://github.com/ovumcy/ovumcy-web/blob/main/docs/notifications.md) or its
+If you'd rather not keep a token in Home Assistant, don't install this — use HearthCycle's built-in
+webhook reminders or its
 `.ics` calendar feed with HA's calendar integration instead.
 
 ## This is reproductive-health data
@@ -58,21 +60,21 @@ ovulation dates. Two things Home Assistant does **not** do automatically, that y
 yourself:
 
 - **Recorder history.** HA integrations cannot opt entities out of the recorder from code —
-  add this integration's entities (or the whole `ovumcy` domain) to your `recorder: exclude:`
+  add this integration's entities (or the whole `hearthcycle` domain) to your `recorder: exclude:`
   config if you don't want years of cycle history sitting in the HA database:
   ```yaml
   recorder:
     exclude:
       entity_globs:
-        - sensor.ovumcy_*
-        - binary_sensor.ovumcy_*
+        - sensor.hearthcycle_*
+        - binary_sensor.hearthcycle_*
   ```
 - **Voice assistant exposure.** Alexa/Google Assistant/Assist expose newly-added entities based
   on your HA instance's default exposure settings. Check Settings → Voice Assistants after setup
   and explicitly un-expose these entities unless you want your voice assistant able to answer
   "what's her cycle day" out loud.
 
-## The Ovumcy panel
+## The HearthCycle panel
 
 A sidebar panel in the style of Home Assistant's own pages:
 
@@ -86,12 +88,12 @@ A sidebar panel in the style of Home Assistant's own pages:
   as bars.
 
 Only period fields reach the panel: notes, mood, temperature, sex activity and symptoms stay in
-Ovumcy.
+HearthCycle.
 
 ### Who sees which account
 
-Add the integration once per Ovumcy account (each with that account's own API key). Then, for each
-account, choose **who can see it**: Settings → Devices & services → Ovumcy → the account's
+Add the integration once per HearthCycle account (each with that account's own API key). Then, for each
+account, choose **who can see it**: Settings → Devices & services → HearthCycle → the account's
 **Configure** → *People who can see this account*. Pick as many people as you like — the owner, a
 partner, and so on. Each person needs a Home Assistant user linked to them (Settings → People).
 
@@ -99,7 +101,7 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
   several. The panel's websocket API enforces the same list, not just the sidebar.
 - **Admins are not added automatically.** An account nobody is listed on is admins-only.
 - The sidebar entry stays admin-only until some account is shared; after that everyone sees the
-  sidebar entry, and anyone not listed on an account gets "No Ovumcy account is shared with you".
+  sidebar entry, and anyone not listed on an account gets "No HearthCycle account is shared with you".
 - **This controls the panel only.** Home Assistant has no per-user entity permissions: every
   account's sensors remain readable by any logged-in user through dashboards, history and
   developer tools (see the recorder and voice-assistant notes below).
@@ -107,9 +109,9 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
 ## Installation
 
 1. HACS → Integrations → ⋮ → Custom repositories → add this repo URL, category "Integration"
-2. Install "Ovumcy", restart Home Assistant
-3. In Ovumcy: Settings → API key → choose **Read only** → Generate, and copy the key
-4. Settings → Devices & Services → Add Integration → "Ovumcy"; enter your instance's base URL
+2. Install "HearthCycle", restart Home Assistant
+3. In HearthCycle: Settings → API key → choose **Read only** → Generate, and copy the key
+4. Settings → Devices & Services → Add Integration → "HearthCycle"; enter your instance's base URL
    (e.g. `https://cycle.fehlenfusion.com`) and paste the key
 5. If setup fails with "Could not connect" and you've confirmed the URL works in a browser,
    your HA instance's DNS may not be resolving the hostname (this can happen on HAOS VMs not
@@ -134,7 +136,7 @@ partner, and so on. Each person needs a Home Assistant user linked to them (Sett
 | `sensor.*_luteal_phase` | No | inferred or default luteal phase length |
 | `binary_sensor.*_ovulation_confirmed` | No | BBT-confirmed vs. projected |
 
-Any projected field can be `null` — Ovumcy withholds predictions it doesn't have enough history
+Any projected field can be `null` — HearthCycle withholds predictions it doesn't have enough history
 to stand behind (see `suppression` in the API response) rather than guessing. Sensors will show
 `unknown` in that state, which is correct, not a bug.
 

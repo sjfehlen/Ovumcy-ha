@@ -1,6 +1,6 @@
-"""Config flow for Ovumcy.
+"""Config flow for HearthCycle.
 
-Setup asks for the instance URL and an API key created in Ovumcy under
+Setup asks for the instance URL and an API key created in HearthCycle under
 Settings → API key. The key is validated live against
 GET /api/v1/stats/overview before the entry is created. A key that is later
 revoked or replaced starts Home Assistant's re-authentication flow; a key can
@@ -23,9 +23,9 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .api import (
-    OvumcyApiError,
-    OvumcyAuthError,
-    OvumcyClient,
+    HearthCycleApiError,
+    HearthCycleAuthError,
+    HearthCycleClient,
     build_session,
     looks_like_api_key,
 )
@@ -60,14 +60,14 @@ async def _validate_key(
     # runtime session is created in __init__.py.
     session = build_session(hass, base_url, ip_override)
     try:
-        await OvumcyClient(session, base_url, api_key).async_test_connection()
-    except OvumcyAuthError:
+        await HearthCycleClient(session, base_url, api_key).async_test_connection()
+    except HearthCycleAuthError:
         return "invalid_auth"
-    except (OvumcyApiError, aiohttp.ClientError) as err:
+    except (HearthCycleApiError, aiohttp.ClientError) as err:
         # Log the real exception so a DNS failure, a TLS error and a refused
         # connection do not all look identical.
         _LOGGER.error(
-            "Ovumcy connection test failed for %s (ip_override=%s): %r",
+            "HearthCycle connection test failed for %s (ip_override=%s): %r",
             base_url,
             ip_override,
             err,
@@ -81,17 +81,17 @@ async def _validate_key(
     return None
 
 
-class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class HearthCycleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the initial setup and re-authentication steps."""
 
-    VERSION = 2
+    VERSION = 1
 
     @staticmethod
     @callback
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
-        return OvumcyOptionsFlow()
+        return HearthCycleOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -114,7 +114,7 @@ class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if error is None:
                 host = urlparse(base_url).hostname or base_url
                 return self.async_create_entry(
-                    title=f"Ovumcy ({host})",
+                    title=f"HearthCycle ({host})",
                     data={
                         CONF_BASE_URL: base_url,
                         CONF_API_KEY: api_key,
@@ -189,8 +189,8 @@ class OvumcyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
 
-class OvumcyOptionsFlow(config_entries.OptionsFlow):
-    """Who can see this account in the Ovumcy panel."""
+class HearthCycleOptionsFlow(config_entries.OptionsFlow):
+    """Who can see this account in the HearthCycle panel."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

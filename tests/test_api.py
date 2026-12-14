@@ -3,19 +3,19 @@ from datetime import date
 
 import pytest
 
-from custom_components.ovumcy.api import (
-    OvumcyAuthError,
-    OvumcyClient,
-    OvumcyConflictError,
-    OvumcyScopeError,
+from custom_components.hearthcycle.api import (
+    HearthCycleAuthError,
+    HearthCycleClient,
+    HearthCycleConflictError,
+    HearthCycleScopeError,
 )
 
-BASE = "http://ovumcy.test"
+BASE = "http://hearthcycle.test"
 
 
 @pytest.fixture
 async def api(hass, aioclient_mock):
-    return OvumcyClient(aioclient_mock.create_session(hass.loop), BASE, "ovk_x")
+    return HearthCycleClient(aioclient_mock.create_session(hass.loop), BASE, "ovk_x")
 
 
 async def test_get_days(api, aioclient_mock):
@@ -41,7 +41,7 @@ async def test_cycle_start_form(api, aioclient_mock):
 
 @pytest.mark.parametrize(
     ("status", "exc"),
-    [(401, OvumcyAuthError), (403, OvumcyScopeError), (409, OvumcyConflictError)],
+    [(401, HearthCycleAuthError), (403, HearthCycleScopeError), (409, HearthCycleConflictError)],
 )
 async def test_error_mapping(api, aioclient_mock, status, exc):
     aioclient_mock.patch(

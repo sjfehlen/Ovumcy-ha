@@ -1,4 +1,4 @@
-"""DataUpdateCoordinator for Ovumcy."""
+"""DataUpdateCoordinator for HearthCycle."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -13,24 +13,24 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import OvumcyApiError, OvumcyAuthError, OvumcyClient
+from .api import HearthCycleApiError, HearthCycleAuthError, HearthCycleClient
 from .const import DEFAULT_SCAN_INTERVAL_MINUTES, DOMAIN, HISTORY_DAYS
 from .insights import period_days
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class OvumcyDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+class HearthCycleDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Polls the stats overview and the period days on an interval.
 
     ``data`` is ``{"overview": {...}, "days": {iso_date: {...}}}``. ``days``
     holds only the period fields (see insights.period_days).
     """
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: OvumcyClient) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: HearthCycleClient) -> None:
         self.client = client
         self.entry = entry
-        # None until a write tells us; False once Ovumcy refused one as read-only.
+        # None until a write tells us; False once HearthCycle refused one as read-only.
         self.can_write: bool | None = None
         super().__init__(
             hass,
@@ -49,17 +49,17 @@ class OvumcyDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         today - timedelta(days=HISTORY_DAYS), today + timedelta(days=1)
                     )
                 )
-            except OvumcyApiError as err:
-                # An older Ovumcy build without GET /days: keep the sensors
+            except HearthCycleApiError as err:
+                # An older HearthCycle build without GET /days: keep the sensors
                 # working, and keep whatever days were read before.
-                _LOGGER.debug("Could not read Ovumcy days: %s", err)
+                _LOGGER.debug("Could not read HearthCycle days: %s", err)
                 days = (self.data or {}).get("days", {})
-        except OvumcyAuthError as err:
+        except HearthCycleAuthError as err:
             # A revoked or replaced key will not fix itself: start Home
             # Assistant's re-authentication flow instead of retrying forever.
             raise ConfigEntryAuthFailed(str(err)) from err
-        except OvumcyApiError as err:
-            raise UpdateFailed(f"Ovumcy API error: {err}") from err
+        except HearthCycleApiError as err:
+            raise UpdateFailed(f"HearthCycle API error: {err}") from err
         except aiohttp.ClientError as err:
-            raise UpdateFailed(f"Could not reach Ovumcy: {err}") from err
+            raise UpdateFailed(f"Could not reach HearthCycle: {err}") from err
         return {"overview": overview or {}, "days": days}

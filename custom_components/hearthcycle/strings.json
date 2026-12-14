@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to Ovumcy",
-        "description": "Enter the URL of your Ovumcy instance and an API key. Create the key in Ovumcy under Settings → API key and paste it here; it is shown only once. A read-only key shows your data; a 'period' key also lets the Ovumcy panel log period days.",
+        "title": "Connect to HearthCycle",
+        "description": "Enter the URL of your HearthCycle instance and an API key. Create the key in HearthCycle under Settings → API key and paste it here; it is shown only once. A read-only key shows your data; a 'period' key also lets the HearthCycle panel log period days.",
         "data": {
           "base_url": "Base URL (e.g. https://cycle.fehlenfusion.com)",
           "api_key": "API key (starts with ovk_)",
@@ -11,27 +11,27 @@
         }
       },
       "reauth_confirm": {
-        "title": "Ovumcy needs a new API key",
-        "description": "The API key for {base_url} was revoked, replaced or is missing. Generate a new key in Ovumcy under Settings → API key and paste it here.",
+        "title": "HearthCycle needs a new API key",
+        "description": "The API key for {base_url} was revoked, replaced or is missing. Generate a new key in HearthCycle under Settings → API key and paste it here.",
         "data": {
           "api_key": "API key (starts with ovk_)"
         }
       },
       "reconfigure": {
-        "title": "Replace the Ovumcy API key",
-        "description": "Paste a new API key for {base_url}. To log period days from the Ovumcy panel, generate a key with the 'period' scope in Ovumcy under Settings → API key (it replaces the old key there).",
+        "title": "Replace the HearthCycle API key",
+        "description": "Paste a new API key for {base_url}. To log period days from the HearthCycle panel, generate a key with the 'period' scope in HearthCycle under Settings → API key (it replaces the old key there).",
         "data": {
           "api_key": "API key (starts with ovk_)"
         }
       }
     },
     "error": {
-      "invalid_auth": "Ovumcy rejected this API key. It may have been revoked or replaced.",
-      "invalid_key_format": "That does not look like an Ovumcy API key — it should start with ovk_.",
-      "cannot_connect": "Could not connect to the Ovumcy instance."
+      "invalid_auth": "HearthCycle rejected this API key. It may have been revoked or replaced.",
+      "invalid_key_format": "That does not look like an HearthCycle API key — it should start with ovk_.",
+      "cannot_connect": "Could not connect to the HearthCycle instance."
     },
     "abort": {
-      "already_configured": "This Ovumcy account is already configured.",
+      "already_configured": "This HearthCycle account is already configured.",
       "reauth_successful": "The new API key was accepted.",
       "reconfigure_successful": "The new API key was accepted."
     }
@@ -91,7 +91,7 @@
     "step": {
       "init": {
         "title": "Who can see this account",
-        "description": "Choose the people who can open {account} in the Ovumcy panel. Each person needs a Home Assistant user linked to them (Settings → People). Leave empty for Home Assistant admins only; admins are not added automatically.\n\nThis controls the panel only. Home Assistant has no per-user entity permissions, so this account's sensors stay readable by every logged-in user through dashboards, history and developer tools.",
+        "description": "Choose the people who can open {account} in the HearthCycle panel. Each person needs a Home Assistant user linked to them (Settings → People). Leave empty for Home Assistant admins only; admins are not added automatically.\n\nThis controls the panel only. Home Assistant has no per-user entity permissions, so this account's sensors stay readable by every logged-in user through dashboards, history and developer tools.",
         "data": {
           "people": "People who can see this account"
         }
